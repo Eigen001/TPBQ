@@ -111,7 +111,7 @@ const baseSpec = { n: 3, shapes: ["circle"], sizeMin: 100, sizeMax: 100, tier2: 
   ok("5g HighBot + HotBot -> Mountains and Magma makeable", ctx.makeable(MT, o2) && ctx.makeable(MG, o2));
   const r2 = ctx.createPaintRound(cfg, baseSpec, rng(2)); r2.grid.cells[row + mid] = F; r2.blank--;
   ok("5h a bot you do not own does nothing", ctx.paintSpray(r2, mid, mid + 0.5, 6, 0, { bot: "hot" }).length === 0);
-  ok("5i 21 new terrains, every one has exactly one recipe", ctx.TERRAINS.length === 28 && ctx.TERRAINS.slice(7).every((t) => ctx.recipeFor(t.id)) && ctx.makeableList(ctx.allOwned()).length === 21);
+  ok("5i 23 new terrains, every one has exactly one recipe", ctx.TERRAINS.length === 30 && ctx.TERRAINS.slice(7).every((t) => ctx.recipeFor(t.id)) && ctx.makeableList(ctx.allOwned()).length === 23);
 }
 // ---------- 6. MIX ----------
 {
@@ -429,7 +429,7 @@ const baseSpec = { n: 3, shapes: ["circle"], sizeMin: 100, sizeMax: 100, tier2: 
   ok("15a hot bot: lake -> hot spring (tier 2)", ctx.botOut("hot", 4, o) === 25 && ctx.TERRAINS[25].tier === 2);
   ok("15b high bot: plains -> plateau (tier 2)", ctx.botOut("high", 5, o) === 26 && ctx.TERRAINS[26].tier === 2);
   ok("15c high bot: mountains -> summit (tier 3, counts 2)", ctx.botOut("high", 7, o) === 27 && ctx.tier2Count([{ terrain: 27 }]) === 2);
-  ok("15d bot recipe counts 3/3/4/3", ["hot","chill","low","high"].map((b) => Object.keys(ctx.BOT_RECIPES[b]).length).join() === "3,3,4,3");
+  ok("15d bot recipe counts 3/4/4/3", ["hot","chill","low","high"].map((b) => Object.keys(ctx.BOT_RECIPES[b]).length).join() === "3,4,4,3");
   const lo = ctx.emptyOwned(); lo.bots.high = true;
   ok("15e summit makeable from high bot alone (hills->mountains->summit)", ctx.makeable(27, lo) && !ctx.makeable(25, lo));
 }
@@ -511,6 +511,22 @@ const baseSpec = { n: 3, shapes: ["circle"], sizeMin: 100, sizeMax: 100, tier2: 
   ok("19c nothing pending once seen; old saves without the flag count as seen", ctx.pendingIntros(run).length === 0 && (delete run.galaxies[1].shown, ctx.pendingIntros(run).length === 0));
   const dev = ctx.newRun(meta, cfg3, rng(4)); dev.level = 12; ctx.catchUpGalaxies(dev, cfg3, rng(5));
   ok("19d a dev jump / catch-up leaves every skipped galaxy pending, in order", ctx.pendingIntros(dev).join() === "0,1,2,3");
+}
+{ // v1.9: Dunes and Ice Cave
+  const DU = NAME("DUNES"), IC = NAME("ICE CAVE"), CV = NAME("CAVE"), B = NAME("BEACH"), H = NAME("HILLS"), D = NAME("DESERT"), S = NAME("SEA");
+  ok("20a ids 28 / 29, both tier 3 (count 2 for pay)", DU === 28 && IC === 29 && ctx.TERRAINS[28].tier === 3 && ctx.TERRAINS[29].tier === 3 && ctx.tier2Count([{ terrain: 28 }, { terrain: 29 }]) === 4);
+  const o = ctx.emptyOwned(); o.mixes.beach = true; o.mixes.dunes = true;
+  ok("20b well: Desert + Sea = Beach, + Hills = Dunes (either order)", ctx.wellDrop(ctx.wellDrop(D, S, o), H, o) === DU && ctx.wellDrop(H, B, o) === DU);
+  const nb = ctx.emptyOwned(); nb.mixes.dunes = true;
+  ok("20c Dunes needs the Beach recipe too", !ctx.makeable(DU, nb) && ctx.makeable(DU, o) && ctx.recipeFor(DU).mix === "dunes");
+  const lo = ctx.emptyOwned(); lo.bots.low = true; const lc = ctx.emptyOwned(); lc.bots.low = true; lc.bots.chill = true; const ch = ctx.emptyOwned(); ch.bots.chill = true;
+  ok("20d Ice Cave = Cave + Chill Bot; needs Low and Chill bots", ctx.wellBot(CV, "chill", lc) === IC && ctx.makeable(IC, lc) && !ctx.makeable(IC, lo) && !ctx.makeable(IC, ch) && ctx.wellBot(ctx.wellBot(H, "low", lc), "chill", lc) === IC);
+  let seen = false; const rr = rng(404), own = ctx.allOwned();
+  for (let i = 0; i < 3000 && !seen; i++) if (ctx.generateOrder({ ...baseSpec, n: 5, tier2: true, owned: own }, cfg, rr).slots.some((s) => s.terrain === DU || s.terrain === IC)) seen = true;
+  ok("20e Dunes / Ice Cave can be ordered once makeable", seen);
+  let dunesOffered = 0; const meta = ctx.newMeta();
+  for (let seed = 0; seed < 3000; seed++) { const run = ctx.newRun(meta, cfg, rng(seed)); run.comps = ["recipes", "bot:low", "bot:chill"]; run.level = 12; ctx.catchUpGalaxies(run, cfg, rng(seed + 1)); if (run.owned.mixes.dunes) dunesOffered++; }
+  ok("20f the recipes twist can hand out Dunes (needs Beach in the same draw)", dunesOffered > 0, dunesOffered);
 }
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
