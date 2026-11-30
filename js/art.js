@@ -233,7 +233,36 @@ function chip(id) {
 }
 function tname(id) { return id === ANY ? "ANY" : TERRAINS[id].name; }
 
-function alienSVG(o, p) {
+/* ----- v1.9 pixel aliens: head + body + legs, each chosen by a terrain of the order (head = biggest share, body = 2nd, legs = 3rd),
+   so the next customer in line hints at what they will order. The old SVG aliens (alienSVGOld / alienSVGPoster) are kept but unused. ----- */
+var ALIEN_HEAD = { 1: "Moss crest", 5: "Moss crest", 8: "Moss crest", 11: "Moss crest", 17: "Moss crest", 19: "Moss crest", 20: "Moss crest",
+  2: "Nomad wrap", 12: "Nomad wrap", 18: "Nomad wrap", 21: "Nomad wrap", 23: "Nomad wrap", 24: "Nomad wrap", 28: "Nomad wrap",
+  3: "Fishbowl", 4: "Fishbowl", 13: "Fishbowl", 22: "Fishbowl", 25: "Fishbowl",
+  6: "Rock horns", 7: "Rock horns", 15: "Rock horns", 16: "Rock horns", 26: "Rock horns", 27: "Rock horns",
+  9: "Frost eye", 10: "Frost eye", 14: "Frost eye", 29: "Frost eye" };
+var ALIEN_BODY = { 1: "Bark vest", 8: "Bark vest", 11: "Bark vest", 17: "Bark vest", 20: "Bark vest", 5: "Office suit", 19: "Office suit",
+  2: "Sand robe", 12: "Sand robe", 18: "Sand robe", 21: "Sand robe", 23: "Sand robe", 24: "Sand robe", 28: "Sand robe",
+  3: "Scale tunic", 4: "Scale tunic", 13: "Scale tunic", 22: "Scale tunic", 25: "Scale tunic",
+  6: "Fur coat", 7: "Fur coat", 9: "Fur coat", 10: "Fur coat", 14: "Fur coat", 15: "Fur coat", 16: "Fur coat", 26: "Fur coat", 27: "Fur coat", 29: "Fur coat" };
+var ALIEN_LEGS = { 3: "Tentacles", 10: "Whale tail", 13: "Whale tail", 4: "Duck feet", 18: "Duck feet", 21: "Duck feet", 22: "Duck feet",
+  1: "Hooves", 5: "Hooves", 6: "Hooves", 19: "Hooves", 26: "Hooves", 8: "Paws", 20: "Paws", 24: "Paws",
+  7: "Hairy claws", 15: "Hairy claws", 16: "Hairy claws", 17: "Hairy claws", 29: "Hairy claws",
+  2: "Bird feet", 9: "Bird feet", 11: "Bird feet", 12: "Bird feet", 14: "Bird feet", 23: "Bird feet", 27: "Bird feet", 28: "Bird feet", 25: "Hover disk" };
+function alienSVG(o) {
+  var s = (o.slots || []).slice().sort(function (a, b) { return b.pct - a.pct; }).map(function (q) { return q.terrain; });
+  if (!s.length) s = [o.tint || 2];
+  var h = SPRITES.heads[ALIEN_HEAD[s[0]]] || SPRITES.heads["Nomad wrap"], b = SPRITES.bodies[ALIEN_BODY[s[1] || s[0]]] || SPRITES.bodies["Office suit"],
+    l = SPRITES.legs[ALIEN_LEGS[s[2] || s[0]]] || SPRITES.legs["Hover disk"], hat = hatSVG(o);
+  return '<div class="pxal"><img src="' + l + '" alt=""><img src="' + b + '" alt=""><img src="' + h + '" alt="">' + (hat ? '<svg class="pxhat" viewBox="0 -4 58 84">' + hat + "</svg>" : "") + "</div>";
+}
+/* ----- v1.9.1 Megacredits symbol: an amber coin (ink rim, poster drop shadow) holding George's glyph: an "M" whose right leg is the
+   spine of a square "C", crossed by two currency strokes. Same height as the digits it follows. ----- */
+var MC_GLYPH = "M3 21V5L9 13L15 5V21M15 5H32M15 21H32M21.5 1V25M27 1V25";
+var MC_SVG = '<svg class="mc" viewBox="-2 -2 34 34" aria-label="MC" role="img"><circle cx="16.5" cy="16.5" r="15" fill="#d9471f"/>' +
+  '<circle cx="15" cy="15" r="15" fill="#f2b33d" stroke="#17383f" stroke-width="2"/><circle cx="15" cy="15" r="11.2" fill="none" stroke="#17383f" stroke-width="1" opacity=".35"/>' +
+  '<g transform="translate(4.4 6.2) scale(.63)"><path d="' + MC_GLYPH + '" fill="none" stroke="#17383f" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"/></g></svg>';
+function mc(n) { return n + MC_SVG; } // an amount followed by the symbol
+function alienSVGOld(o, p) {
   if (POSTER()) return alienSVGPoster(o);
   var base = TERRAINS[o.tint].color, hi = rgb(mix(base, [255, 255, 255], 0.3)), mid = rgb(mix(base, [10, 10, 40], 0.25)), lo = rgb(mix(base, [4, 4, 20], 0.72)), k = o.look, ink = INK;
   var neon = ["#29f0ff", "#ff2bd6", "#ffb000"][k.antenna];
@@ -260,8 +289,8 @@ function alienSVG(o, p) {
 /* ----- tier 2/3 terrains: poster colour + inked symbol that reads as a variant of the parent ----- */
 PCOL = PCOL.concat(["#8a5442", "#1c6a3a", "#b4ccc0", "#8ec4ea", "#84ba54", "#c8702c", "#16347a", "#e6eef4", "#6a5048", "#6e1810",
   "#688848", "#f2c86a", "#d4cc74", "#c6ac54", "#f4dca0", "#3c92c4", "#c05c3a", "#a09654",
-  "#a8dcd0", "#b8a888", "#7a8696"]);
-var PSTEP = { 8: 20, 13: 30, 14: 30, 10: 30 }, PINKC = { 13: "#f4e6c8", 15: "#f4e6c8", 16: "#f2913d", 27: "#14262b" };
+  "#a8dcd0", "#b8a888", "#7a8696", "#b89bd8", "#3b3580"]); // v1.9: 28 dunes (lilac), 29 ice cave (indigo)
+var PSTEP = { 8: 20, 13: 30, 14: 30, 10: 30, 28: 30, 29: 28 }, PINKC = { 13: "#f4e6c8", 15: "#f4e6c8", 16: "#f2913d", 27: "#14262b" };
 (function () { for (var id = 7; id < TERRAINS.length; id++) { var c = TERRAINS[id].color; TCOL[id] = rgb(mix(c, [255, 255, 255], 0.35)); PAINT[id] = posterPaint(id); } })();
 function inkSym2(x, id, r) {
   var k, ink = x.strokeStyle;
@@ -287,6 +316,21 @@ function inkSym2(x, id, r) {
   else if (id === 25) { x.ellipse(0, 12, 22, 9, 0, 0, 7); x.fillStyle = "#46beba"; x.fill(); x.strokeStyle = "#e8873a"; x.lineWidth *= 1.3; x.stroke(); x.strokeStyle = ink; x.lineWidth /= 1.3; x.beginPath(); for (k = 0; k < 3; k++) { var sx = -10 + k * 10; x.moveTo(sx, 0); x.quadraticCurveTo(sx - 5, -8, sx, -14); x.quadraticCurveTo(sx + 5, -20, sx, -26); } x.stroke(); }
   else if (id === 26) { x.moveTo(-30, 18); x.lineTo(-22, -8); x.lineTo(22, -8); x.lineTo(30, 18); x.stroke(); x.beginPath(); x.lineWidth *= 0.7; for (k = 0; k < 3; k++) { var gx = -14 + k * 14; x.moveTo(gx - 4, -8); x.lineTo(gx - 2, -14); x.moveTo(gx, -8); x.lineTo(gx, -16); x.moveTo(gx + 4, -8); x.lineTo(gx + 2, -14); } x.stroke(); }
   else if (id === 27) { x.moveTo(-30, 20); x.lineTo(-6, -26); x.lineTo(6, -6); x.lineTo(14, -16); x.lineTo(30, 20); x.stroke(); x.beginPath(); x.moveTo(-6, -26); x.lineTo(-17, -5); x.lineTo(-11, -9); x.lineTo(-6, -3); x.lineTo(-1, -10); x.lineTo(3, -6); x.lineTo(6, -6); x.closePath(); x.moveTo(14, -16); x.lineTo(9, -7); x.lineTo(14, -9); x.lineTo(19, -6); x.closePath(); x.fillStyle = "#fff"; x.fill(); x.stroke(); }
+  else if (id === 28) { // DUNES: low rolling domes (one in front of another), violet shadow side, pale crest
+    x.moveTo(-34, 14); x.bezierCurveTo(-30, -12, 2, -16, 8, -2); x.bezierCurveTo(12, 6, 22, 12, 34, 14); x.closePath(); x.fillStyle = "#c8b0e4"; x.fill();
+    x.beginPath(); x.moveTo(-8, -10); x.bezierCurveTo(4, -12, 8, 2, 34, 14); x.lineTo(2, 14); x.closePath(); x.fillStyle = "#8a63b4"; x.fill();
+    x.beginPath(); x.moveTo(-34, 14); x.bezierCurveTo(-30, -12, 2, -16, 8, -2); x.bezierCurveTo(12, 6, 22, 12, 34, 14); x.stroke();
+    x.beginPath(); x.strokeStyle = "#f6eeff"; x.lineWidth *= 0.8; x.moveTo(-24, -2); x.bezierCurveTo(-20, -8, -14, -10, -8, -10); x.stroke(); x.lineWidth /= 0.8; x.strokeStyle = ink;
+  }
+  else if (id === 29) { // ICE CAVE: a cluster of cyan crystal shards on a ground line, with a glint
+    [[-15, 16, -10, -14, -4], [-4, 18, 3, -28, 11], [9, 16, 15, -10, 21]].forEach(function (q) {
+      x.beginPath(); x.moveTo(q[0], q[1]); x.lineTo(q[2], q[3]); x.lineTo(q[4], q[1]); x.closePath(); x.fillStyle = "#8fd8f0"; x.fill();
+      x.beginPath(); x.moveTo(q[0], q[1]); x.lineTo(q[2], q[3]); x.lineTo((q[0] + q[4]) / 2, q[1]); x.closePath(); x.fillStyle = "#e2f7ff"; x.fill();
+      x.beginPath(); x.moveTo(q[0], q[1]); x.lineTo(q[2], q[3]); x.lineTo(q[4], q[1]); x.closePath(); x.stroke();
+    });
+    x.beginPath(); x.moveTo(-24, 20); x.lineTo(26, 20); x.stroke();
+    x.fillStyle = "#ffffff"; x.beginPath(); x.moveTo(20, -22); x.lineTo(22, -17); x.lineTo(27, -15); x.lineTo(22, -13); x.lineTo(20, -8); x.lineTo(18, -13); x.lineTo(13, -15); x.lineTo(18, -17); x.closePath(); x.fill();
+  }
   else if (id === 24) { [[-16, 6, 8], [2, -4, 9], [18, 8, 7]].forEach(function (p) { x.moveTo(p[0] + p[2], p[1]); x.arc(p[0], p[1], p[2], 0, Math.PI, true); x.moveTo(p[0], p[1]); x.lineTo(p[0], p[1] + 8); }); x.stroke(); }
 }
 /* ----- textures are built lazily; tier 2/3 at half resolution to stay light on iPhone memory ----- */
