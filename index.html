@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="TPBQ">
-<meta name="tpbq-build" content="1.8.1">
+<meta name="tpbq-build" content="1.9.1">
 <meta http-equiv="Cache-Control" content="no-cache">
 <title>TPBQ - Tiny Planets Built Quick</title>
 <style>
@@ -370,6 +370,23 @@ body:not(.poster) #hand.palC .tile{background:#141a3c;border:1.5px solid #3c4680
 #freezeBtn.on{background:#d8efff!important}
 #tools button:disabled{opacity:.45}
 .shc{width:14px;height:14px;border-radius:50%}.shs{width:13px;height:13px}.sht{width:16px;height:14px;clip-path:polygon(50% 0,100% 100%,0 100%)}
+/* ---------- v1.9: pixel aliens, clock platform, two-line names, Megacredits symbol ---------- */
+.pxal{position:relative;width:48px;height:72px;flex:none}
+.pxal img{position:absolute;left:0;top:0;width:48px;height:72px;image-rendering:pixelated;image-rendering:crisp-edges}
+.pxal .pxhat{position:absolute;left:0;top:-11px;width:48px;height:70px;overflow:visible}
+.alien .pxal{filter:drop-shadow(0 3px 3px rgba(0,0,0,.5))}
+.tdemo .ksvg .pxal,.keeper .ksvg .pxal{transform:scale(1.2);transform-origin:bottom center;margin:0 6px}
+.mc{display:inline-block;height:1em;width:1em;vertical-align:-.16em;margin-left:.14em}
+.thought .mc,.alien .thought .mc{display:inline-block;height:1em;width:1em;filter:none}
+.thought{white-space:nowrap}
+#custName{white-space:normal;overflow:visible;text-overflow:clip;text-align:left;line-height:1.15}
+body.poster #desk{width:34%}
+body.poster #custName{order:3;margin:4px 0 0 4px}
+body.poster #aliens{margin-bottom:-5px}
+body.poster #counter{width:124px;height:56px;margin:0 auto;align-items:flex-start;padding-top:10px;image-rendering:pixelated;background:var(--plat) no-repeat center top/124px 56px}
+body.poster #timer{font-family:ui-monospace,Menlo,monospace;font-size:30px;line-height:36px;font-weight:900;color:#ff6a4a;letter-spacing:0;padding:0 0 0 2px}
+body.poster #timer.low{color:#ff3b3b}
+.tpay{display:inline-block;background:#f2b33d;color:#17383f;border-radius:10px;padding:0 8px;font-size:15px;margin-bottom:3px}
 </style>
 </head>
 <body class="poster">
@@ -454,9 +471,10 @@ body:not(.poster) #hand.palC .tile{background:#141a3c;border:1.5px solid #3c4680
 
 <canvas id="ghost"></canvas>
 
-<script src="js/logic.js?v=1.8.1"></script>
-<script src="js/audio.js?v=1.8.1"></script>
-<script src="js/art.js?v=1.8.1"></script>
-<script src="js/ui.js?v=1.8.1"></script>
+<script src="js/logic.js?v=1.9.1"></script>
+<script src="js/audio.js?v=1.9.1"></script>
+<script src="js/sprites.js?v=1.9.1"></script>
+<script src="js/art.js?v=1.9.1"></script>
+<script src="js/ui.js?v=1.9.1"></script>
 </body>
 </html>
