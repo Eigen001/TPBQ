@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="TPBQ">
-<meta name="tpbq-build" content="1.9.2">
+<meta name="tpbq-build" content="1.9.3">
 <meta http-equiv="Cache-Control" content="no-cache">
 <title>TPBQ - Tiny Planets Built Quick</title>
 <style>
@@ -295,7 +295,7 @@ body:not(.poster) .slcard{color:#e6ecff;border:2px solid var(--cy)}
 .keeper{display:flex;gap:10px;align-items:flex-end;margin-bottom:8px}.keeper .ksvg svg{width:64px;height:88px;display:block}
 .ksay{flex:1;background:#f4e6c8;color:#17383f;border-radius:16px 16px 16px 4px;padding:8px 12px;font-family:ui-monospace,Menlo,monospace;font-size:11px;font-weight:700;box-shadow:4px 4px 0 #e2622b;margin-bottom:18px}
 .ksay b{display:block;font-family:-apple-system,"Arial Black",sans-serif;font-weight:900;font-size:14px;margin-bottom:2px}
-.ticon svg{width:24px;height:24px;vertical-align:-5px;margin-right:7px}
+.ticon svg{width:24px;height:24px;vertical-align:-5px;margin-right:7px}.ticon.tbig svg{width:44px;height:44px;vertical-align:-14px;margin:-8px 8px -8px -4px}
 .tower{position:relative;padding:0 10px}
 .tower:before,.tower:after{content:"";position:absolute;top:0;bottom:0;width:6px;background:repeating-linear-gradient(#8a5442 0 14px,#6a3a2c 14px 18px);border-radius:3px}
 .tower:before{left:0}.tower:after{right:0}
@@ -303,7 +303,7 @@ body:not(.poster) .slcard{color:#e6ecff;border:2px solid var(--cy)}
 .awn{height:22px;border-radius:8px 8px 0 0;background:repeating-linear-gradient(90deg,#e2622b 0 18px,#f4e6c8 18px 36px);
   -webkit-mask:radial-gradient(circle 9px at 9px 100%,transparent 8px,#000 9px) repeat-x;mask:radial-gradient(circle 9px at 9px 100%,transparent 8px,#000 9px) repeat-x;-webkit-mask-size:18px 100%;mask-size:18px 100%;
   position:relative;z-index:1;margin:0 -4px -6px}
-.stall.s1 .awn{background:repeating-linear-gradient(90deg,#3aa7a3 0 18px,#f4e6c8 18px 36px)}.stall.s2 .awn{background:repeating-linear-gradient(90deg,#f2b33d 0 18px,#f4e6c8 18px 36px)}.stall.s3 .awn{background:repeating-linear-gradient(90deg,#d65430 0 18px,#17383f 18px 36px)}
+.stall.s1 .awn{background:repeating-linear-gradient(90deg,#3aa7a3 0 18px,#f4e6c8 18px 36px)}.stall.s2 .awn{background:repeating-linear-gradient(90deg,#f2b33d 0 18px,#f4e6c8 18px 36px)}.stall.s3 .awn{background:repeating-linear-gradient(90deg,#4f9a5a 0 18px,#e6d7ae 18px 36px)}
 .sbody{display:flex;gap:10px;align-items:center;background:#f4e6c8;color:#17383f;border-radius:0 0 14px 14px;padding:14px 10px 10px;box-shadow:4px 4px 0 rgba(0,0,0,.4)}
 body:not(.poster) .sbody{background:var(--panel);color:#e6ecff;border:1.5px solid #3c4680}
 .sicon{flex:none;width:46px;height:46px;border-radius:12px;background:#17383f;display:flex;align-items:center;justify-content:center}.sicon svg{width:34px;height:34px}
@@ -375,7 +375,7 @@ body:not(.poster) #hand.palC .tile{background:#141a3c;border:1.5px solid #3c4680
 .pxal img{position:absolute;left:0;top:0;width:48px;height:72px;image-rendering:pixelated;image-rendering:crisp-edges}
 .pxal .pxhat{position:absolute;left:0;top:-11px;width:48px;height:70px;overflow:visible}
 .alien .pxal{filter:drop-shadow(0 3px 3px rgba(0,0,0,.5))}
-.tdemo .ksvg .pxal,.keeper .ksvg .pxal{transform:scale(1.2);transform-origin:bottom center;margin:0 6px}
+.tdemo .ksvg .pxal{transform:scale(1.2);transform-origin:bottom center;margin:0 6px}.keeper .ksvg .pxal{transform:scale(1.6);transform-origin:bottom center;margin:46px 18px 0 14px}
 .mc{display:inline-block;height:1em;width:1em;vertical-align:-.16em;margin-left:.14em}
 .thought .mc,.alien .thought .mc{display:inline-block;height:1em;width:1em;filter:none}
 .thought{white-space:nowrap}
@@ -389,6 +389,20 @@ body.poster #timer.low{color:#ff3b3b}
 body.poster #totals .big .reel.sreel{display:inline-block;min-width:1.2em;text-align:right}
 body.poster #totals .big .reel.sreel.spinning{filter:blur(.5px)}
 .tpay{display:inline-block;background:#f2b33d;color:#17383f;border-radius:10px;padding:0 8px;font-size:15px;margin-bottom:3px}
+
+/* v1.9.3: run stars, Zorgle's receipt inventory */
+.star{color:#f2b33d;margin-left:1px}.node.cur .star{color:#17383f}
+.receipt{margin:16px auto 6px;width:88%;max-width:340px;background:#fbf6ea;color:#17383f;font:700 11px ui-monospace,Menlo,monospace;padding:12px 14px 20px;transform:rotate(-1.2deg);filter:drop-shadow(4px 4px 0 #071a1f);
+ -webkit-mask:linear-gradient(#000 0 0) top/100% calc(100% - 8px) no-repeat,conic-gradient(from -45deg at bottom,#0000,#000 1deg 89deg,#0000 90deg) bottom/12px 8px repeat-x;mask:linear-gradient(#000 0 0) top/100% calc(100% - 8px) no-repeat,conic-gradient(from -45deg at bottom,#0000,#000 1deg 89deg,#0000 90deg) bottom/12px 8px repeat-x}
+.receipt .rh{text-align:center;font-weight:900;font-size:12px;border-bottom:2px dashed #17383f;padding-bottom:6px}.receipt .rh small{font-size:9px;opacity:.7}
+.receipt .rs{text-align:center;margin:8px 0 3px;font-weight:900}
+.receipt .rl{display:flex;align-items:center;gap:4px;margin:2px 0;padding:2px 0;line-height:1.2}.receipt .rl[data-tip]{cursor:pointer}.receipt .rl[data-tip]:active{background:#efe3c7}
+.receipt .rl .chip{width:12px;height:12px;border:0;display:inline-block}.receipt .muted{opacity:.5;justify-content:center}
+.receipt .ri svg{width:18px;height:18px;display:block;background:#17383f;border-radius:4px;padding:1px}.receipt .dots{flex:1;border-bottom:2px dotted #9aa;min-width:10px}
+.receipt .rf{text-align:center;border-top:2px dashed #17383f;margin-top:8px;padding-top:6px;font-size:9px;line-height:1.5}
+.rtip{background:#17383f;color:#f4e6c8;font:700 10.5px ui-monospace,Menlo,monospace;border-radius:8px;padding:6px 8px;margin:2px 0 6px;position:relative;animation:rtip .15s ease-out}
+.rtip:before{content:"";position:absolute;left:14px;top:-5px;border:5px solid transparent;border-top:0;border-bottom-color:#17383f}
+@keyframes rtip{from{opacity:0;transform:translateY(-4px)}}
 </style>
 </head>
 <body class="poster">
@@ -473,10 +487,10 @@ body.poster #totals .big .reel.sreel.spinning{filter:blur(.5px)}
 
 <canvas id="ghost"></canvas>
 
-<script src="js/logic.js?v=1.9.2"></script>
-<script src="js/audio.js?v=1.9.2"></script>
-<script src="js/sprites.js?v=1.9.2"></script>
-<script src="js/art.js?v=1.9.2"></script>
-<script src="js/ui.js?v=1.9.2"></script>
+<script src="js/logic.js?v=1.9.3"></script>
+<script src="js/audio.js?v=1.9.3"></script>
+<script src="js/sprites.js?v=1.9.3"></script>
+<script src="js/art.js?v=1.9.3"></script>
+<script src="js/ui.js?v=1.9.3"></script>
 </body>
 </html>

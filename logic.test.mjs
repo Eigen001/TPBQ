@@ -539,5 +539,12 @@ const baseSpec = { n: 3, shapes: ["circle"], sizeMin: 100, sizeMax: 100, tier2: 
   ok("21e castFor is stable per customer and stays inside the terrain's characters", [1, 16, 28, 29].every((t) => { const a = ctx.castFor(t, "Dr. Linda Park"); return a === ctx.castFor(t, "Dr. Linda Park") && BY[t].some((i) => C[i] === a); }));
   ok("21f MAGMA is now VOLCANOES", ctx.TERRAINS[16].name === "VOLCANOES");
 }
+{ // v1.9.3: one-word bot names, review site, Zorgle sprite, no "level" left in store text
+  ok("22a bot names are one word (HotBot etc.)", ctx.BOTS.every((b) => /^[A-Z][a-z]+Bot$/.test(ctx.BOT_NAMES[b])), ctx.BOT_NAMES);
+  ok("22b review site name is set", typeof ctx.REVIEW_SITE === "string" && ctx.REVIEW_SITE.length > 2);
+  ok("22c Zorgle has his own sprite", typeof ctx.SPRITES.zorgle === "string" && ctx.SPRITES.zorgle.indexOf("data:image/png;base64,") === 0);
+  ok("22d store and HQ descriptions say solar system, not level", ctx.storeItems(ctx.CONFIG).concat(ctx.hqItems ? ctx.hqItems(ctx.CONFIG) : []).every((it) => !/\blevel\b/i.test(it.desc)));
+  ok("22e quota shield is now the star shield", ctx.storeItems(ctx.CONFIG).some((it) => it.id === "shield" && it.name === "STAR SHIELD"));
+}
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
