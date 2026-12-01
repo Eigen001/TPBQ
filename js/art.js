@@ -235,6 +235,7 @@ function tname(id) { return id === ANY ? "ANY" : TERRAINS[id].name; }
 
 /* ----- v1.9.2 pixel aliens from the terrain cast (js/sprites.js): head = a character of the order's biggest terrain, body = 2nd, legs = 3rd.
    The pick is seeded by the customer's name, so the next alien in line hints at what they will order. ----- */
+function zorgleSVG() { return '<div class="pxal"><img src="' + SPRITES.zorgle + '" alt="Zorgle"></div>'; } // v1.9.3: the store keeper is his own sprite
 function alienSVG(o) {
   var s = (o.slots || []).slice().sort(function (a, b) { return b.pct - a.pct; }).map(function (q) { return q.terrain; }), salt = o.name || "TPBQ";
   if (!s.length) s = [o.tint || 2];
@@ -453,6 +454,7 @@ var STORE_ICONS = {
   loyalty: '<rect x="3" y="5" width="18" height="14" rx="2.5" fill="#f4e6c8"/><path d="M3 10h18" stroke="#17383f" stroke-width="2"/><path d="M12 12.2l1.1 2.2 2.4.3-1.8 1.6.5 2.4-2.2-1.2-2.2 1.2.5-2.4-1.8-1.6 2.4-.3z" fill="#e2622b"/>',
   intern: '<circle cx="12" cy="8" r="4.2" fill="#f4e6c8"/><path d="M4 21c0-5 3.5-7.5 8-7.5s8 2.5 8 7.5z" fill="#3aa7a3"/><path d="M8 5.5h8" stroke="#f2b33d" stroke-width="2.2" stroke-linecap="round"/><path d="M10 10.5h4" stroke="#17383f" stroke-width="1.4" stroke-linecap="round"/>',
   sous: '<path d="M7 11a4 4 0 1 1 3-6.5A4 4 0 0 1 17 5a4 4 0 0 1 1 7.6V17H7z" fill="#f4e6c8"/><rect x="7" y="17" width="11" height="3.5" rx="1" fill="#e2622b"/>',
+  bazaar: '<path d="M9 19.5h6l-3 4.5z" fill="#e2622b"/><path d="M10.6 19.5h2.8l-1.4 2.6z" fill="#f2b33d"/><path d="M5 8.5h14v6H5z" fill="#f4e6c8" stroke="#17383f" stroke-width=".9"/><path d="M4 3.5h16l-1 5H5z" fill="#e2622b" stroke="#17383f" stroke-width=".9" stroke-linejoin="round"/><path d="M8 3.5v5M12 3.5v5M16 3.5v5" stroke="#f4e6c8" stroke-width="1.3"/><path d="M11 10.5h2.4v4H11z" fill="#17383f"/><path d="M6.5 10.3h3v2.2h-3z" fill="#8ec4ea"/><path d="M1.5 14.5h21l-2 3.3h-17z" fill="#9aa6ae" stroke="#17383f" stroke-width=".9" stroke-linejoin="round"/><path d="M10 17.8h4v1.7h-4z" fill="#5b6870" stroke="#17383f" stroke-width=".7"/><circle cx="5" cy="16.1" r=".6" fill="#17383f"/><circle cx="19" cy="16.1" r=".6" fill="#17383f"/>',
   shop: '<path d="M3 10h18v11H3z" fill="#f4e6c8"/><path d="M2 4h20l-1 6H3z" fill="#e2622b"/><path d="M7 4v6M12 4v6M17 4v6" stroke="#f4e6c8" stroke-width="1.4"/><path d="M10 21v-6h4v6" fill="#17383f"/>'
 };
 function storeIcon(id) { return '<svg viewBox="0 0 24 24">' + (STORE_ICONS[id] || STORE_ICONS.shop) + "</svg>"; }

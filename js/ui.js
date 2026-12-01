@@ -1,6 +1,6 @@
 "use strict";
 /* ================= UI: screens, input, game loop, settings ================= */
-var BUILD = "1.9.2"; // must match <meta name="tpbq-build"> in index.html
+var BUILD = "1.9.3"; // must match <meta name="tpbq-build"> in index.html
 document.body.classList.toggle("poster", POSTER()); // art style first, so nothing below can leave the game in the wrong look
 function bind(id, fn) { var el = $(id); if (el) el.onclick = fn; } // a missing button (old index.html) must never stop the game loading
 function loadMeta() {
@@ -317,7 +317,7 @@ function openQuit() {
   pausedFrom = phase; phase = "paused"; paint = null; cdToken++; AudioSys.music(null);
   $("cd").style.display = "none"; $("banner").style.display = "none";
   var h = '<div class="qbox"><b>PAUSED</b>';
-  if (spec.story) h += '<button id="qKeep" class="pri">KEEP RUN, QUIT TO MENU</button><small>Replay this level from the start later</small><button id="qAband">ABANDON RUN</button>';
+  if (spec.story) h += '<button id="qKeep" class="pri">KEEP RUN, QUIT TO MENU</button><small>Replay this solar system from the start later</small><button id="qAband">ABANDON RUN</button>';
   else h += '<button id="qKeep" class="pri">QUIT TO MENU</button><small>' + (spec.practice ? "" : "This round won't be scored") + "</small>";
   h += '<button id="qResume">RESUME</button></div>';
   var q = $("quitDlg"); q.innerHTML = h; q.style.display = "flex";
@@ -329,15 +329,15 @@ function openQuit() {
   }; }
 }
 function updateHud() {
-  if (spec.practice) { $("hudL").textContent = "PRACTICE · NO CLOCK"; $("hudR").textContent = ""; }
-  else if (spec.story) { $("hudL").textContent = "G" + (spec.g + 1) + " · " + (spec.boss ? "BOSS" : "L" + (spec.l + 1)) + " · QUOTA " + spec.quota; $("hudR").textContent = round.points + " PTS"; }
+  if (spec.practice) { $("hudL").textContent = "PRACTICE - NO CLOCK"; $("hudR").textContent = ""; }
+  else if (spec.story) { $("hudL").textContent = "G" + (spec.g + 1) + " - " + (spec.boss ? "ANOMALY" : "SS" + (spec.l + 1)) + " - TARGET " + spec.quota + "\u2605"; $("hudR").textContent = round.points + "\u2605"; }
   else { $("hudL").textContent = "ARCADE"; $("hudR").textContent = round.results.length + " SHIPPED"; }
 }
 
 /* ----- flow ----- */
 function shipped(f) { // no grade mid-round: results wait for the review. Points are fine to show.
   var el = $("flash");
-  el.innerHTML = "<small>" + f.order.planet.toUpperCase() + " SHIPPED" + (spec.story ? " &middot; +" + f.points + " PTS" : "") + "</small>";
+  el.innerHTML = "<small>" + f.order.planet.toUpperCase() + " SHIPPED" + (spec.story ? " - +" + f.points + "\u2605" : "") + "</small>";
   el.classList.remove("go"); void el.offsetWidth; el.classList.add("go");
 }
 function beginLevel() {
@@ -373,7 +373,7 @@ function beginCountdown(first) {
   $("cd").style.display = "none";
   if (first && spec.mods.length) { // boss banner before the countdown
     phase = "countdown"; AudioSys.music(null); AudioSys.sfx("end");
-    ban.innerHTML = "<small>BOSS LEVEL</small>" + spec.mods.map(function (m) { return "<b>" + MOD_INFO[m][0] + "</b><span>" + MOD_INFO[m][1] + "</span>"; }).join("");
+    ban.innerHTML = "<small>ANOMALOUS QUADRANT</small>" + spec.mods.map(function (m) { return "<b>" + MOD_INFO[m][0] + "</b><span>" + MOD_INFO[m][1] + "</span>"; }).join("");
     ban.style.display = "block"; setTimeout(count, 2400);
   } else count();
 }
@@ -589,16 +589,16 @@ function showResults() {
   var credits = "Jobs paid " + mc(sum.payments) + (sum.t2 ? " (" + sum.t2 + " of it for tier-2 terrain)" : "") + ", " + extras.join(", ") + ".";
   var reel = '<div class="og">OVERALL GRADE <b id="ogReel" class="reel">?</b></div>';
   if (spec.story) {
-    lvl = "GALAXY " + (spec.g + 1) + " &middot; " + (spec.boss ? "BOSS" : "LEVEL " + (spec.l + 1));
+    lvl = ssName(spec);
     res = finishLevel(RUN, sum, CONFIG);
     if (RUN.level >= LPG && !META.arcadeTier2Unlocked) { META.arcadeTier2Unlocked = true; saveMeta(); }
     if (RUN.over) { best = RUN.points > META.best; stockEarned = endRun(RUN, META, CONFIG); saveMeta(); }
     saveRun();
-    html = '<div id="totals"><div class="lbl">' + lvl + '</div><div class="big"><span id="scoreReel" class="reel sreel" data-final="' + sum.points + '">?</span> / ' + res.quota + ' PTS</div>' + (sum.cushion ? '<div class="sm">incl. +' + sum.cushion + " grade cushion</div>" : "") +
-      '<div id="stamp" class="stamp hide ' + (res.passed ? "pass" : "fail") + '">' + (res.shielded ? "SHIELDED PASS" : res.passed ? "QUOTA PASSED" : "QUOTA FAILED") + "</div>" + reel +
+    html = '<div id="totals"><div class="lbl">' + lvl + '</div><div class="big"><span id="scoreReel" class="reel sreel" data-final="' + sum.points + '">?</span> / ' + res.quota + STAR + '</div>' + (sum.cushion ? '<div class="sm">incl. +' + sum.cushion + " grade cushion</div>" : "") +
+      '<div id="stamp" class="stamp hide ' + (res.passed ? "pass" : "fail") + '">' + (res.shielded ? "SHIELDED PASS" : res.passed ? "TARGET MET" : "TARGET MISSED") + "</div>" + reel +
       '<div id="newBest" class="newbest hide">NEW BEST RUN!</div>' +
-      '<div class="sm">You made ' + mc(sum.total) + " this level. " + credits + "<br>Wallet " + mc(RUN.wallet) + ". Run points " + RUN.points + ".</div></div>";
-    $("recapTitle").textContent = "LEVEL REVIEW";
+      '<div class="sm">You made ' + mc(sum.total) + " in this solar system. " + credits + "<br>Wallet " + mc(RUN.wallet) + ". Run Stars " + RUN.points + STAR + ".</div></div>";
+    $("recapTitle").textContent = REVIEW_SITE.toUpperCase() + " REVIEWS";
   } else if (prac) {
     html = '<div id="totals"><div class="lbl">PRACTICE PLANET</div>' + reel + '<div class="sm">Practice doesn’t pay. In a real round you keep painting planets until the clock hits zero.</div></div>';
     $("recapTitle").textContent = "PRACTICE REVIEW";
@@ -624,19 +624,19 @@ function showResults() {
     var t = '<div class="pname">' + p.order.planet + "<small>for " + p.order.name + '</small></div><table><tr><td>#' + (i + 1) + '</td><td class="n">target</td><td class="n">got</td><td class="n">diff</td></tr>';
     p.rows.forEach(function (r) { t += '<tr><td style="color:' + TCOL[r.terrain] + '">' + tname(r.terrain) + '</td><td class="n">' + r.target + '%</td><td class="n">' + r.actual + '%</td><td class="n">' + r.err + "</td></tr>"; });
     var extra = (p.steady ? " +" + p.steady + " steady" : "") + (p.tip ? " +" + p.tip + " tip" : "");
-    t += '<tr><td colspan="3">TOTAL OFF</td><td class="n">' + p.S + '</td></tr><tr><td colspan="4">Paid ' + mc(p.paid) + (p.order.mult > 100 ? " (" + p.basePay + " x" + p.order.mult / 100 + " for tier-2)" : "") + extra + ". Done in " + p.seconds.toFixed(1) + " s for " + p.points + " pts." + (p.vip ? " VIP client: below a B pays nothing." : "") + "</td></tr></table>";
+    t += '<tr><td colspan="3">TOTAL OFF</td><td class="n">' + p.S + '</td></tr><tr><td colspan="4">Paid ' + mc(p.paid) + (p.order.mult > 100 ? " (" + p.basePay + " x" + p.order.mult / 100 + " for tier-2)" : "") + extra + ". Done in " + p.seconds.toFixed(1) + " s." + (spec.story ? " Review: " + p.points + STAR : "") + (p.vip ? " VIP client: below a B pays nothing." : "") + "</td></tr></table>";
     var w = document.createElement("div"); w.style.flex = "1"; w.innerHTML = t; el.appendChild(w);
     var g = document.createElement("div"); g.className = "pg"; g.innerHTML = p.grade + "<small>GRADE</small>"; el.appendChild(g);
     body.appendChild(el);
   });
   var rest = document.createElement("div"), btns;
-  if (spec.story) btns = !RUN.over ? '<button id="rcNext" class="pri">CONTINUE TO STORE</button>' : '<button id="rcNext" class="pri">' + (RUN.won ? "RUN COMPLETE!" : "RUN OVER") + "</button>";
+  if (spec.story) btns = !RUN.over ? '<button id="rcNext" class="pri">CONTINUE TO THE BAZAAR</button>' : '<button id="rcNext" class="pri">' + (RUN.won ? "RUN COMPLETE!" : "RUN OVER") + "</button>";
   else if (prac) btns = '<button id="rcPrac" class="pri">ANOTHER PRACTICE</button><button id="rcMenu">MENU</button>';
   else btns = '<button id="rcReplay" class="pri">REPLAY</button><button id="rcMenu">MENU</button>';
   var hl = "";
   if (!spec.story && !prac) {
     var mine = (loadJSON("tpbq_hist_arc") || []).filter(function (h) { return h.k === arcadeKey(); }).slice(0, 10);
-    hl = '<div class="hist">YOUR LAST ' + mine.length + " ROUNDS WITH THESE SETTINGS<br>" + mine.map(function (h) { return h.t + " &middot; " + mc(h.total) + " &middot; " + h.grade + " &middot; " + h.planets + " planets, " + h.skipped + " skipped"; }).join("<br>") + "</div>";
+    hl = '<div class="hist">YOUR LAST ' + mine.length + " ROUNDS WITH THESE SETTINGS<br>" + mine.map(function (h) { return h.t + " - " + mc(h.total) + " - " + h.grade + " - " + h.planets + " planets, " + h.skipped + " skipped"; }).join("<br>") + "</div>";
   }
   rest.innerHTML = (prac ? "" : '<div class="stats">' + sum.planets + (sum.planets === 1 ? " planet" : " planets") + " shipped, " + sum.skipped + " skipped." + (sum.planets ? " About " + sum.avgSeconds.toFixed(1) + " s a planet." : "") + "</div>") +
     '<div class="rbtns">' + btns + '</div><div class="rbtns"><button id="rcMute" class="small"></button></div>' + hl;
@@ -712,7 +712,7 @@ function wellArt(el, a, b, out) { // little "A + B -> well" picture
 function botSlide(b) {
   var rec = BOT_RECIPES[b], lines = Object.keys(rec).map(function (k) { return recipeLine(+k, BOT_NAMES[b], rec[k]); }).join("");
   var notes = Object.keys(rec).filter(function (k) { return +k > 6; }).map(function (k) { var rc = recipeFor(+k); return "<br>You make " + TERRAINS[k].name + " first: " + recipeText(+k) + "."; }).join("");
-  return { h: BOT_NAMES[b] + " UNLOCKED", html: lines + '<p>Drag a terrain into your <b>WELL</b> and tap the ' + BOT_NAMES[b] + ' in the planet\'s corner. Then tap the well and paint with what comes out. If the bot has no recipe for what\'s in the well, nothing happens.' + notes + "</p>",
+  return { h: BOT_NAMES[b].toUpperCase() + " UNLOCKED", html: lines + '<p>Drag a terrain into your <b>WELL</b> and tap the ' + BOT_NAMES[b] + ' in the planet\'s corner. Then tap the well and paint with what comes out. If the bot has no recipe for what\'s in the well, nothing happens.' + notes + "</p>",
     draw: function (el) { var s = document.createElement("div"); s.className = "bigbot"; s.style.color = BOT_COL[b]; s.style.borderColor = BOT_COL[b]; s.innerHTML = botSVG(b); el.appendChild(s); var k = +Object.keys(rec)[0]; wellArt(el, k, null, rec[k]); } };
 }
 function mixSlide(id) {
@@ -729,7 +729,7 @@ function galaxySlides(info) {
   mixes.forEach(function (id) { var m = MIXES.filter(function (x) { return x.id === id; })[0]; adds.push("<li><b>NEW RECIPE: " + TERRAINS[m.out].name + "</b> " + TERRAINS[m.a].name + " + " + TERRAINS[m.b].name + "</li>"); });
   if (info.newTerrains.length) adds.push("<li><b>NOW ORDERED:</b> " + chipRow(info.newTerrains) + "</li>");
   if (g > 0) adds.push("<li><b>STILL IN EFFECT:</b> everything from earlier galaxies</li>");
-  if (g === 0) adds = ["<li><b>" + CONFIG.galaxyTerrains[0] + " TERRAINS PER ORDER</b>, round planets in all sizes</li>", "<li><b>YOUR MIXING WELL</b> is next to the paints. You'll get recipes and bots in later galaxies.</li>", "<li><b>" + LPG + " LEVELS</b>: " + (LPG - 1) + " normal, then a boss</li>"];
+  if (g === 0) adds = ["<li><b>" + CONFIG.galaxyTerrains[0] + " TERRAINS PER ORDER</b>, round planets in all sizes</li>", "<li><b>YOUR MIXING WELL</b> is next to the paints. You'll get recipes and bots in later galaxies.</li>", "<li><b>" + LPG + " SOLAR SYSTEMS</b>: " + (LPG - 1) + " normal, then an Anomalous Quadrant</li>"];
   sl.push({ h: '<small>GALAXY ' + (g + 1) + " OF " + GALAXIES + "</small>" + info.name.toUpperCase(), html: "<ul>" + adds.join("") + "</ul>",
     draw: function (el) { var c = document.createElement("canvas"); c.className = "galart"; el.appendChild(c); drawGalaxyArt(c, info); } });
   if (info.comp && info.comp.indexOf("bot:") === 0) sl.push(botSlide(info.comp.slice(4)));
@@ -747,6 +747,32 @@ function showIntros(then) { // every galaxy entered but not yet explained gets i
   var p = pendingIntros(RUN);
   if (!p.length) then(); else showGalaxy(p[0], function () { showIntros(then); });
 }
+var STAR = '<span class="star">\u2605</span>'; // v1.9.3: Run Stars (customer review stars on REVIEW_SITE)
+function ssName(li) { return "GALAXY " + (li.g + 1) + " - " + (li.boss ? "ANOMALOUS QUADRANT" : "SOLAR SYSTEM " + (li.l + 1)); }
+function ssShort(li) { return li.boss ? "ANOMALOUS QUADRANT" : "SOLAR SYSTEM " + (li.l + 1); }
+var INV_GEAR = [["brush", "BRUSH"], ["time", "EXTRA TIME"], ["peek", "PEEK"], ["auto", "AUTO-FINISH"], ["steady", "STEADY PAYOUT"], ["skips", "FREE SKIPS"], ["boost", "MULTIPLIER BOOST"], ["dialSize", "SIZE DIAL"], ["dialShape", "SHAPE DIAL"],
+  ["undo", "UNDO"], ["freeze", "TIME FREEZE"], ["bucket", "FILL BUCKET"], ["cushion", "GRADE CUSHION"], ["tip", "SPEED TIP"], ["loyalty", "LOYALTY CARD"], ["intern", "INTERN"], ["sous", "SOUS-CHEF"], ["shield", "STAR SHIELD"]];
+function ownedHTML(run) { // v1.9.3: Zorgle's receipt. Tap a bot or gear line for a reminder of what it does.
+  var descs = {}; storeItems(CONFIG).forEach(function (it) { descs[it.id] = it.desc; });
+  function line(icon, name, n, tip) { return '<div class="rl"' + (tip ? ' data-tip="' + tip.replace(/"/g, "&quot;") + '"' : "") + ">" + icon + '<span class="rn">' + name + '</span><span class="dots"></span>' + n + "</div>"; }
+  var B = BOTS.filter(function (b) { return run.owned.bots[b]; }).map(function (b) { return line('<span class="ri" style="color:' + BOT_COL[b] + '">' + botSVG(b) + "</span>", BOT_NAMES[b], 1, COMP_INFO["bot:" + b][1] + ". Tap it during a round."); });
+  var M = MIXES.filter(function (m) { return run.owned.mixes[m.id]; }).map(function (m) { return line(chip(m.a) + "+" + chip(m.b) + "=" + chip(m.out), TERRAINS[m.out].name, 1, TERRAINS[m.a].name + " + " + TERRAINS[m.b].name + " in your well makes " + TERRAINS[m.out].name); });
+  var G = INV_GEAR.filter(function (p) { return run.items[p[0]]; }).map(function (p) {
+    var k = p[0], v = run.items[k], n = (k === "brush" || k === "time") ? v : 1, d = descs[k] || "";
+    if (k === "shield" && v === 2) return line('<span class="ri">' + storeIcon(k) + "</span>", "STAR SHIELD (USED)", 1, "Already used this run");
+    return line('<span class="ri">' + storeIcon(k) + "</span>", p[1], n, d);
+  });
+  function sec(t, a) { return '<div class="rs">- ' + t + " -</div>" + (a.join("") || '<div class="rl muted">(none yet)</div>'); }
+  return '<div class="receipt"><div class="rh">ZORGLE\'S ORBITAL BAZAAR<br><small>CUSTOMER COPY - NO REFUNDS</small></div>' + sec("BOTS", B) + sec("RECIPES", M) + sec("GEAR", G) +
+    '<div class="rf">TAP A LINE FOR DETAILS<br>RATE YOUR VISIT ON ' + REVIEW_SITE.toUpperCase() + "<br>\u2605\u2605\u2605\u2605\u2605</div></div>";
+}
+document.addEventListener("click", function (e) { // receipt tooltips
+  var old = document.querySelector(".rtip"), rl = e.target.closest && e.target.closest(".receipt .rl[data-tip]");
+  if (old) { var same = old.previousSibling === rl; old.remove(); if (same) return; }
+  if (!rl) return;
+  var t = document.createElement("div"); t.className = "rtip"; t.textContent = rl.getAttribute("data-tip"); rl.parentNode.insertBefore(t, rl.nextSibling);
+  if (window.AudioSys) AudioSys.sfx("tap");
+});
 function ownedText(run) {
   var b = BOTS.filter(function (x) { return run.owned.bots[x]; }).map(function (x) { return BOT_NAMES[x]; });
   var m = MIXES.filter(function (x) { return run.owned.mixes[x.id]; }).map(function (x) { return TERRAINS[x.out].name; });
@@ -760,13 +786,13 @@ function pageRunMap() {
   mode = "story";
   var fresh = catchUpGalaxies(RUN, CONFIG, makeRng((levelSeed() ^ 0x9e3779b9) >>> 0)); if (fresh.length) saveRun();
   if (pendingIntros(RUN).length) { showIntros(pageRunMap); return; } // resumed after a reload, a dev jump or an old save: the intro still comes first
-  var h = '<div class="wal"><div><b>' + mc(RUN.wallet) + '</b>CREDITS</div><div><b>' + RUN.points + '</b>RUN POINTS</div><div><b>' + quotaFor(RUN.level, CONFIG) + '</b>NEXT QUOTA</div></div>';
-  h += '<div class="rbtns"><button id="pgGo" class="pri">START ' + (levelInfo(RUN.level).boss ? "BOSS" : "LEVEL " + (levelInfo(RUN.level).l + 1)) + "</button></div>";
-  h += '<div class="note">' + ownedText(RUN) + "</div>";
+  var h = '<div class="wal"><div><b>' + mc(RUN.wallet) + '</b>CREDITS</div><div><b>' + RUN.points + STAR + '</b>RUN STARS</div><div><b>' + quotaFor(RUN.level, CONFIG) + STAR + '</b>NEXT TARGET</div></div>';
+  h += '<div class="rbtns"><button id="pgGo" class="pri">START ' + ssShort(levelInfo(RUN.level)) + "</button></div>";
+  h += ownedHTML(RUN);
   for (var l = 0; l < LEVELS; l++) {
     var li = levelInfo(l), mods = levelMods(RUN, l), known = l <= RUN.level + 1, gi = RUN.galaxies[li.g];
-    if (li.l === 0) h += '<div class="gal">GALAXY ' + (li.g + 1) + " &middot; " + (gi ? gi.name.toUpperCase() : "???") + " &middot; " + CONFIG.galaxyTerrains[li.g] + " TERRAINS" + (gi && gi.comp ? "<br><small>+ " + COMP_INFO[gi.comp][0] + "</small>" : "") + "</div>";
-    h += '<div class="node' + (l === RUN.level ? " cur" : l < RUN.level ? " done" : "") + (li.boss ? " boss" : "") + '"><span>' + (li.boss ? "BOSS" : "LEVEL " + (li.l + 1)) + " &middot; quota " + quotaFor(l, CONFIG) + "</span><i>" +
+    if (li.l === 0) h += '<div class="gal">GALAXY ' + (li.g + 1) + " - " + (gi ? gi.name.toUpperCase() : "???") + " - " + CONFIG.galaxyTerrains[li.g] + " TERRAINS" + (gi && gi.comp ? "<br><small>+ " + COMP_INFO[gi.comp][0] + "</small>" : "") + "</div>";
+    h += '<div class="node' + (l === RUN.level ? " cur" : l < RUN.level ? " done" : "") + (li.boss ? " boss" : "") + '"><span>' + ssShort(li) + " - target " + quotaFor(l, CONFIG) + STAR + "</span><i>" +
       (mods.length ? (known ? modText(mods) : "??? modifier") : "") + "</i></div>";
   }
   h += seedRow() + '<div class="rbtns"><button id="pgAb" class="small">ABANDON RUN</button></div>';
@@ -782,7 +808,7 @@ function toRunMap() { // after the store: a new galaxy gets its intro first
   pageRunMap(); // enters the new galaxy if needed and shows its intro first
 }
 var offers = [], rerolled = false, rerollN = 0;
-function seedRow() { return '<div class="rbtns"><button id="pgSeed" class="small">CURRENT RUN SEED</button></div>' + (RUN && RUN.replay ? '<div class="note"><b>REPLAY RUN</b> &middot; loaded from a seed. Its settings apply to this run only, and nothing from it (stock, high scores) is saved.</div>' : ""); }
+function seedRow() { return '<div class="rbtns"><button id="pgSeed" class="small">CURRENT RUN SEED</button></div>' + (RUN && RUN.replay ? '<div class="note"><b>REPLAY RUN</b> - loaded from a seed. Its settings apply to this run only, and nothing from it (stock, high scores) is saved.</div>' : ""); }
 function bindSeedBtn(where) { bind("pgSeed", function () { AudioSys.sfx("tap"); pageSeed(where); }); }
 function copyText(txt, ta, done) { // clipboard API where allowed, otherwise select the text so it can be copied by hand
   function fallback() { try { ta.focus(); ta.select(); ta.setSelectionRange(0, txt.length); done(document.execCommand && document.execCommand("copy")); } catch (e) { done(false); } }
@@ -790,7 +816,7 @@ function copyText(txt, ta, done) { // clipboard API where allowed, otherwise sel
 }
 function pageSeed(where) { // show this run's seed code for copying into Notes
   var code = seedCode(where), li = levelInfo(RUN.level);
-  var h = '<div class="note">' + (where === "store" ? "Store" : "Run map") + " before galaxy " + (li.g + 1) + ", " + (li.boss ? "boss" : "level " + (li.l + 1)) + ". Copy this whole code into Notes. On the main menu, CONTINUE RUN FROM SEED brings you back to this exact moment.</div>" +
+  var h = '<div class="note">' + (where === "store" ? "Store" : "Run map") + " before galaxy " + (li.g + 1) + ", " + (li.boss ? "the Anomalous Quadrant" : "solar system " + (li.l + 1)) + ". Copy this whole code into Notes. On the main menu, CONTINUE RUN FROM SEED brings you back to this exact moment.</div>" +
     '<textarea id="seedBox" class="seedbox" readonly spellcheck="false"></textarea><div class="note" id="seedInfo">' + code.length + " characters</div>" +
     '<div class="rbtns"><button id="pgCopy" class="pri">COPY</button><button id="pgSeedBack">BACK</button></div>';
   page("CURRENT RUN SEED", h, false); $("seedBox").value = code;
@@ -799,7 +825,7 @@ function pageSeed(where) { // show this run's seed code for copying into Notes
   $("pgSeedBack").onclick = function () { AudioSys.sfx("tap"); if (where === "store") pageStore(false); else pageRunMap(); };
 }
 function pageSeedLoad() { // main menu: paste a code and jump into that run
-  var h = '<div class="note">Paste a run seed from CURRENT RUN SEED. It loads the story run at the store or run map it was made at, with the same shelf, the same next level, and the tweak settings and HQ unlocks it was made with. Stock and high scores from it are not saved.</div>' +
+  var h = '<div class="note">Paste a run seed from CURRENT RUN SEED. It loads the story run at the store or run map it was made at, with the same shelf, the same next solar system, and the tweak settings and HQ unlocks it was made with. Stock and high scores from it are not saved.</div>' +
     '<textarea id="seedIn" class="seedbox" spellcheck="false" placeholder="Paste seed here"></textarea><div class="note" id="seedMsg"></div>' +
     '<div class="rbtns"><button id="pgLoad" class="pri">LOAD RUN</button><button id="pgSeedBack">BACK</button></div>';
   page("CONTINUE FROM SEED", h); var armed = false;
@@ -819,21 +845,23 @@ function pageSeedLoad() { // main menu: paste a code and jump into that run
   };
 }
 var QUIPS = ["Everything must go. Mostly the customers.", "Prices include tax, gravity and a modest curse.", "No refunds. No questions. Some answers.", "Buy two, get the feeling you bought two.",
-  "Fresh from the cargo bay, barely scorched.", "I accept credits, compliments and small moons.", "This one fell off a freighter. Legally.", "Corporate says I have to smile. :|"];
+  "Fresh from the cargo bay, barely scorched.", "I accept credits, compliments and small moons.", "This one fell off a freighter. Legally.", "Corporate says I have to smile. :|",
+  "Today's special: yesterday's special, slightly orbited.", "Customer satisfaction is my third-highest priority.", "All sales final. All finals on sale.",
+  "Warranty valid until you leave the docking ring.", "Five stars on Rate-My-Planet gets you nothing. Do it anyway."];
 var SHOPKEEP = { tint: 6, look: { head: 2, eyes: 3, antenna: 2 } };
 function pageStore(fresh) {
   if (fresh) { offers = storeOffers(RUN, META, CONFIG, makeRng(newSeed())); rerolled = false; rerollN = 0; RUN.levelSeed = newSeed(); saveRun(); }
   var items = storeItems(CONFIG), q = QUIPS[(Math.random() * QUIPS.length) | 0];
-  var h = '<div class="keeper"><div class="ksvg">' + alienSVG(SHOPKEEP, "k") + '</div><div class="ksay"><b>ZORGLE\'S ORBITAL BAZAAR</b>' + q + "</div></div>" +
-    '<div class="wal"><div><b>' + mc(RUN.wallet) + '</b>CREDITS</div><div><b>' + RUN.points + '</b>RUN POINTS</div></div><div class="tower">';
+  var h = '<div class="keeper"><div class="ksvg">' + zorgleSVG() + '</div><div class="ksay">' + q + "</div></div>" +
+    '<div class="wal"><div><b>' + mc(RUN.wallet) + '</b>CREDITS</div><div><b>' + RUN.points + STAR + '</b>RUN STARS</div></div><div class="tower">';
   if (!offers.length) h += '<div class="note">Nothing left to sell you. Remarkable.</div>';
   offers.forEach(function (id, i) {
     var it = items.filter(function (x) { return x.id === id; })[0], can = itemEligible(RUN, id, CONFIG, META);
     h += '<div class="stall s' + (i % 4) + (can ? "" : " sold") + '"><div class="awn"></div><div class="sbody"><div class="sicon">' + storeIcon(id) + '</div><div class="it"><b>' + it.name + "</b><small>" + it.desc + '</small></div><button data-buy="' + i + '"' + (!can || RUN.wallet < it.price ? " disabled" : "") + ">" + (can ? mc(it.price) : "SOLD") + "</button></div></div>";
   });
-  h += '</div><div class="rbtns">' + (META.hq.reroll && !rerolled ? '<button id="pgRe" class="small">FREE REROLL</button>' : "") + '<button id="pgRr" class="small"' + (canReroll(RUN, offers, rerollN, CONFIG, META) ? "" : " disabled") + ">REROLL - " + mc(rerollCost(rerollN, CONFIG)) + '</button><button id="pgGo" class="pri">CONTINUE</button></div>' + seedRow() + '<div class="note">' + ownedText(RUN) + "</div>";
+  h += '</div><div class="rbtns">' + (META.hq.reroll && !rerolled ? '<button id="pgRe" class="small">FREE REROLL</button>' : "") + '<button id="pgRr" class="small"' + (canReroll(RUN, offers, rerollN, CONFIG, META) ? "" : " disabled") + ">REROLL - " + mc(rerollCost(rerollN, CONFIG)) + '</button><button id="pgGo" class="pri">CONTINUE</button></div>' + seedRow() + ownedHTML(RUN);
   page("STORE", h, false); bindSeedBtn("store");
-  $("pageTitle").innerHTML = '<span class="ticon">' + storeIcon("shop") + "</span>STORE";
+  $("pageTitle").innerHTML = '<span class="ticon tbig">' + storeIcon("bazaar") + "</span>ZORGLE'S ORBITAL BAZAAR";
   Array.prototype.forEach.call(document.querySelectorAll("[data-buy]"), function (b) {
     b.onclick = function () { if (buyItem(RUN, offers[+b.getAttribute("data-buy")], CONFIG, META)) { AudioSys.sfx("coin"); saveRun(); pageStore(false); } else AudioSys.sfx("bonk"); };
   });
@@ -847,10 +875,10 @@ function pageStore(fresh) {
 }
 function pageRunEnd() {
   var won = RUN && RUN.won, li = RUN ? levelInfo(Math.min(RUN.level, LEVELS - 1)) : { g: 0, l: 0, boss: false };
-  var h = '<div class="big2">' + (won ? "ALL FOUR GALAXIES SERVED" : "RUN OVER") + '</div><div class="wal" style="margin-top:14px"><div><b>' + (RUN ? RUN.points : 0) + '</b>RUN POINTS</div><div><b>+' + stockEarned + '</b>STOCK EARNED</div><div><b>' + META.stock + "</b>STOCK</div></div>" +
-    '<div class="note">' + (won ? "The board is pleased. Briefly." : "Reached galaxy " + (li.g + 1) + ", " + (li.boss ? "boss" : "level " + (li.l + 1)) + ".") + "<br>best run: " + META.best + " points &middot; runs: " + META.runs + "<br>Stock = run points / " + CONFIG.stockPerPoints + ", spent at HQ on permanent unlocks.</div>" +
+  var h = '<div class="big2">' + (won ? "ALL FOUR GALAXIES SERVED" : "RUN OVER") + '</div><div class="wal" style="margin-top:14px"><div><b>' + (RUN ? RUN.points : 0) + STAR + '</b>RUN STARS</div><div><b>+' + stockEarned + '</b>STOCK EARNED</div><div><b>' + META.stock + "</b>STOCK</div></div>" +
+    '<div class="note">' + (won ? "The board is pleased. Briefly." : "Reached galaxy " + (li.g + 1) + ", " + (li.boss ? "the Anomalous Quadrant" : "solar system " + (li.l + 1)) + ".") + "<br>best run: " + META.best + STAR + " - runs: " + META.runs + "<br>Stock = Run Stars / " + CONFIG.stockPerPoints + ", spent at HQ on permanent unlocks.</div>" +
     '<div class="rbtns"><button id="pgHQ" class="pri">GO TO HQ</button><button id="pgNew">NEW RUN</button></div>';
-  if (RUN && RUN.replay) h = '<div class="note"><b>REPLAY RUN</b> &middot; nothing from this run was saved (no stock, no high score).</div>' + h;
+  if (RUN && RUN.replay) h = '<div class="note"><b>REPLAY RUN</b> - nothing from this run was saved (no stock, no high score).</div>' + h;
   if (replayActive) exitReplay();
   RUN = null;
   page(won ? "VICTORY" : "RUN END", h);
@@ -907,7 +935,7 @@ function startStory(fresh) {
   if (RUN && RUN.replay && !replayActive) applyReplay(RUN);
   if (RUN && !fresh) {
     var li = levelInfo(RUN.level);
-    page("STORY", '<div class="note">A run is in progress: galaxy ' + (li.g + 1) + ", " + (li.boss ? "boss" : "level " + (li.l + 1)) + " &middot; " + RUN.points + " points &middot; " + mc(RUN.wallet) + '.</div><div class="rbtns"><button id="pgGo" class="pri">RESUME</button><button id="pgAb">ABANDON</button></div>');
+    page("STORY", '<div class="note">A run is in progress: galaxy ' + (li.g + 1) + ", " + (li.boss ? "the Anomalous Quadrant" : "solar system " + (li.l + 1)) + " - " + RUN.points + STAR + " - " + mc(RUN.wallet) + '.</div><div class="rbtns"><button id="pgGo" class="pri">RESUME</button><button id="pgAb">ABANDON</button></div>');
     $("pgGo").onclick = function () { AudioSys.sfx("tap"); pageRunMap(); };
     var armed = false;
     $("pgAb").onclick = function () {
@@ -924,15 +952,15 @@ function tutorial() {
   var gm = CONFIG.gradeMaxSum, pb = CONFIG.pointsByGrade;
   var demo = { tint: 3, look: { head: 0, eyes: 2, antenna: 1 }, slots: [{ terrain: 1, pct: 50 }, { terrain: 3, pct: 30 }, { terrain: 2, pct: 20 }] };
   var slides = [
-    { h: "1 &middot; THE ORDER", html: "<p>Aliens are lining up for custom planets. This one wants <b>50% FOREST, 30% SEA and 20% DESERT</b>. The bubble over their head is what the job pays, in <b>Megacredits</b> " + MC_SVG + " (MC for short). Spend them in the store between levels.</p><p>Customers dress for what they want. Check who's next in line and you'll have a good idea what's coming.</p>",
+    { h: "1 - THE ORDER", html: "<p>Aliens are lining up for custom planets. This one wants <b>50% FOREST, 30% SEA and 20% DESERT</b>. The bubble over their head is what the job pays, in <b>Megacredits</b> " + MC_SVG + " (MC for short). Spend them at Zorgle's Orbital Bazaar between solar systems.</p><p>Customers dress for what they want. Check who's next in line and you'll have a good idea what's coming.</p>",
       draw: function (el) { el.innerHTML = '<div class="tdemo"><div class="ksvg">' + alienSVG(demo, "t") + '</div><div class="tbub"><div class="tpay">' + mc(8) + '</div>' + demo.slots.map(function (s) { return '<div class="oline">' + chip(s.terrain) + '<span class="nm">' + TERRAINS[s.terrain].name + '</span><span class="pc">' + s.pct + "%</span></div>"; }).join("") + "</div></div>"; } },
-    { h: "2 &middot; PAINT", html: "<p>Pick a terrain at the bottom, then <b>hold your finger on the planet</b> to spray it on. Made a mess? Just paint over it. Once the planet is " + CONFIG.paintFinishPct + "% covered it ships and the next customer steps up. Can't face this one? Hit <b>SKIP</b>.</p>",
+    { h: "2 - PAINT", html: "<p>Pick a terrain at the bottom, then <b>hold your finger on the planet</b> to spray it on. Made a mess? Just paint over it. Once the planet is " + CONFIG.paintFinishPct + "% covered it ships and the next customer steps up. Can't face this one? Hit <b>SKIP</b>.</p>",
       draw: function (el) { var c = document.createElement("canvas"); el.appendChild(c); drawDemoPlanet(c, [1, 3, 2], 0.7); } },
-    { h: "3 &middot; WELLS &amp; TIER 2", html: "<p><b>Drag</b> a terrain into the <b>WELL</b> next to the paints, then drop in a second one. If the two make a recipe they combine, so DESERT and SEA make BEACH. If not, the new one just replaces the old. Bots in the planet's corners change whatever is in the well. Tap the well to paint with it. Fancy tier-2 terrains can double what an order pays.</p>",
+    { h: "3 - WELLS &amp; TIER 2", html: "<p><b>Drag</b> a terrain into the <b>WELL</b> next to the paints, then drop in a second one. If the two make a recipe they combine, so DESERT and SEA make BEACH. If not, the new one just replaces the old. Bots in the planet's corners change whatever is in the well. Tap the well to paint with it. Fancy tier-2 terrains can double what an order pays.</p>",
       draw: function (el) { wellArt(el, 2, 3, 21); } },
-    { h: "4 &middot; SCORING", html: "<p>For each terrain, see how far off you were, then add it all up. <b>" + gm[0] + " or less is an S</b>. Up to " + gm[1] + " is an A, " + gm[2] + " a B, " + gm[3] + " a C and " + gm[4] + " a D. Anything worse is an F. Better grades pay more and earn more points (S " + pb[0] + ", A " + pb[1] + ", B " + pb[2] + ", C " + pb[3] + ", D " + pb[4] + "). You find out your grades when the round ends.</p>",
+    { h: "4 - SCORING", html: "<p>For each terrain, see how far off you were, then add it all up. <b>" + gm[0] + " or less is an S</b>. Up to " + gm[1] + " is an A, " + gm[2] + " a B, " + gm[3] + " a C and " + gm[4] + " a D. Anything worse is an F. Better grades pay more, and happy customers leave better reviews on <b>" + REVIEW_SITE + "</b>, the galaxy's favourite review site: S is worth " + pb[0] + STAR + ", A " + pb[1] + ", B " + pb[2] + ", C " + pb[3] + " and D " + pb[4] + ". You find out your grades when the round ends.</p>",
       draw: function (el) { el.innerHTML = '<table class="ttab"><tr><td></td><td>target</td><td>got</td><td>diff</td></tr><tr><td>FOREST</td><td>50</td><td>53</td><td>3</td></tr><tr><td>SEA</td><td>30</td><td>28</td><td>2</td></tr><tr><td>DESERT</td><td>20</td><td>19</td><td>1</td></tr><tr><td><b>SUM</b></td><td></td><td></td><td><b>6 = A</b></td></tr></table>'; } },
-    { h: "5 &middot; WIN &amp; HIGH SCORES", html: "<p><b>STORY:</b> " + GALAXIES + " galaxies with " + LPG + " levels each. Every level is a " + CONFIG.roundSeconds + "-second round with a points <b>quota</b>. Miss it and your run is over. Each new galaxy throws in a twist, and every boss has a nasty trick. Shop between levels. The points you earn turn into <b>Stock</b>, which buys permanent upgrades at HQ.<br><b>ARCADE:</b> one round, and your score is whatever you earn.<br>Your best scores are on the main menu.</p>",
+    { h: "5 - STARS &amp; HIGH SCORES", html: "<p><b>STORY:</b> " + GALAXIES + " galaxies with " + LPG + " solar systems each. Every solar system is a " + CONFIG.roundSeconds + "-second round, and every customer rates their planet on " + REVIEW_SITE + ". Collect enough review stars " + STAR + " to hit the <b>star target</b> or the company loses the contract and your run is over. Each new galaxy throws in a twist, and the last solar system in every galaxy is an <b>Anomalous Quadrant</b> with a nasty trick. Shop at Zorgle's between solar systems. Your <b>Run Stars</b> turn into <b>Stock</b>, which buys permanent upgrades at HQ.<br><b>ARCADE:</b> one round, and your score is whatever you earn.<br>Your best scores are on the main menu.</p>",
       draw: function (el) { var c = document.createElement("canvas"); c.className = "galart"; el.appendChild(c); drawGalaxyArt(c, { g: 3, comp: "size" }); } }
   ];
   slideshow("HOW TO PLAY", slides, "tutorial", function (k) { if (k === 0) { mode = "practice"; beginLevel(); } else toStart(); }, ["PRACTICE PLANET", "MENU"]);
@@ -951,9 +979,9 @@ var SETTINGS = [
   ["skipEnabled", "Skip enabled"], ["skipPenaltySec", "Skip time penalty sec"], ["debugLivePct", "Debug live % readout"], ["countdown", "3-2-1 countdown"],
   ["#", "SCORING"],
   ["gradeMaxSum", "gradeMaxSum S,A,B,C,D"], ["payPct", "payPct S..F"], ["bonusMC", "bonusMC S..F"], ["payRanges", "Pay ranges for 3 / 4 / 5 terrains (lo-hi)"],
-  ["pointsByGrade", "Planet points S..F"], ["stockPerPoints", "Run points per 1 Stock"],
+  ["pointsByGrade", "Planet stars S..F"], ["stockPerPoints", "Run Stars per 1 Stock"],
   ["#", "STORY"],
-  ["quotasG1", "Galaxy 1 quotas L1-L3, boss"], ["quotasG2", "Galaxy 2 quotas"], ["quotasG3", "Galaxy 3 quotas"], ["galaxyTerrains", "Terrains per order, galaxy 1/2/3/4"],
+  ["quotasG1", "Galaxy 1 star targets SS1-SS3, anomaly"], ["quotasG2", "Galaxy 2 star targets"], ["quotasG3", "Galaxy 3 star targets"], ["galaxyTerrains", "Terrains per order, galaxy 1/2/3/4"],
   ["quotasG4", "Galaxy 4 quotas"], ["sizeVarRange", "Planet size % range (min, max)"],
   ["#", "TIER 2 / 3"],
   ["tier2SlotChance", "Chance a slot is tier 2/3 (0-1)"], ["tier2MultPct", "Pay % for 0,1,2,3,4+ tier-2 slots (tier 3 = 2)"], ["featuredWeight", "New-galaxy terrains: x likelier"],
@@ -981,7 +1009,7 @@ var SETTINGS = [
 var settingsFrom = "start";
 function refreshStart() {
   var ab = META.bestArc[arcadeKey()];
-  $("stockLine").innerHTML = "HIGH SCORES &middot; STORY <b>" + META.best + " PTS</b> &middot; ARCADE <b>" + (ab === undefined ? "-" : mc(ab)) + "</b><br><small>STOCK " + META.stock + " &middot; arcade score is for your current arcade options</small>";
+  $("stockLine").innerHTML = "HIGH SCORES - STORY <b>" + META.best + STAR + "</b> - ARCADE <b>" + (ab === undefined ? "-" : mc(ab)) + "</b><br><small>STOCK " + META.stock + " - arcade score is for your current arcade options</small>";
   $("storyBtn").textContent = RUN ? "RESUME STORY" : "STORY";
   $("storyBtn").style.fontSize = RUN ? "20px" : "";
   $("musicBtn").textContent = "MUSIC: " + STYLE_NAMES[CONFIG.musicStyle];
@@ -1026,7 +1054,7 @@ function buildSettings() {
 }
 function buildDev() { // owner testing tools
   var d = $("devTools"), force = RUN && RUN.force;
-  d.innerHTML = '<div class="sech">DEV TOOLS</div><div class="note" id="devMsg">' + (RUN ? "run: level " + (RUN.level + 1) + " of " + LEVELS + " &middot; comps: " + RUN.comps.join(", ") + " &middot; " + RUN.wallet + " credits" : "no story run in progress") + " &middot; stock " + META.stock + "</div>" +
+  d.innerHTML = '<div class="sech">DEV TOOLS</div><div class="note" id="devMsg">' + (RUN ? "run: level " + (RUN.level + 1) + " of " + LEVELS + " - comps: " + RUN.comps.join(", ") + " - " + RUN.wallet + " credits" : "no story run in progress") + " - stock " + META.stock + "</div>" +
     '<div class="devrow"><button data-d="cred">+100 CREDITS</button><button data-d="stock">+50 STOCK</button><button data-d="own">OWN ALL BOTS + RECIPES</button><button data-d="seen">RESET SEEN EXPLAINERS</button></div>' +
     '<div class="devrow"><input id="devLvl" type="text" inputmode="decimal" value="' + (RUN ? RUN.level + 1 : 1) + '"><button data-d="jump">JUMP TO LEVEL (1-' + LEVELS + ')</button></div>' +
     '<div class="note">force a boss modifier on the next level played:</div><div class="devrow">' + MODS.map(function (m) { return '<button data-f="' + m + '"' + (force === m ? ' class="pri"' : "") + ">" + MOD_INFO[m][0] + "</button>"; }).join("") + "</div>" +

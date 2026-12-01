@@ -1,5 +1,5 @@
 "use strict";
-var VERSION = "v1.9.2 build 2026-11-30 (score reel, plainer text, more aliens)";
+var VERSION = "v1.9.3 build 2026-12-01 (Run Stars, solar systems, Zorgle, receipt)";
 
 /* ================= PURE LOGIC (no DOM) - tested by logic.test.mjs ================= */
 // THE one tunable object. Everything here is live-editable in the settings panel.
@@ -90,7 +90,8 @@ var ANY = -1; // retired; kept so old helpers stay harmless
 
 /* ----- recipes: tier 2/3 terrains are MADE on the planet (bots transform, MIX combines) ----- */
 var BOTS = ["hot", "chill", "low", "high"];
-var BOT_NAMES = { hot: "HOT BOT", chill: "CHILL BOT", low: "LOW BOT", high: "HIGH BOT" };
+var BOT_NAMES = { hot: "HotBot", chill: "ChillBot", low: "LowBot", high: "HighBot" };
+var REVIEW_SITE = "Rate-My-Planet"; // v1.9.3: the intergalactic review site whose stars are the run score (placeholder name, George to pick)
 var BOT_RECIPES = { hot: { 1: 8, 4: 25, 7: 16 }, chill: { 5: 9, 3: 10, 2: 14, 15: 29 }, low: { 5: 11, 2: 12, 3: 13, 6: 15 }, high: { 6: 7, 5: 26, 7: 27 } };
 var MIXES = [
   { id: "swamp", a: 1, b: 4, out: 17 }, { id: "oasis", a: 2, b: 4, out: 18 }, { id: "prairie", a: 5, b: 6, out: 19 },
@@ -597,8 +598,8 @@ var GALAXIES = 4, LPG = 4, LEVELS = GALAXIES * LPG;
 var COMPLICATIONS = ["bot:hot", "bot:chill", "bot:low", "bot:high", "shapes:basic", "shapes:suits", "shapes:long", "recipes"]; // exactly ONE per galaxy
 var RECIPES_PER_DRAW = 2;
 var COMP_INFO = {
-  "bot:hot": ["HOT BOT ONLINE", "Heats the terrain in a well"], "bot:chill": ["CHILL BOT ONLINE", "Freezes the terrain in a well"],
-  "bot:low": ["LOW BOT ONLINE", "Sinks the terrain in a well"], "bot:high": ["HIGH BOT ONLINE", "Raises the terrain in a well"],
+  "bot:hot": ["HOTBOT ONLINE", "Heats the terrain in a well"], "bot:chill": ["CHILLBOT ONLINE", "Freezes the terrain in a well"],
+  "bot:low": ["LOWBOT ONLINE", "Sinks the terrain in a well"], "bot:high": ["HIGHBOT ONLINE", "Raises the terrain in a well"],
   "shapes:basic": ["ODD-SHAPED PLANETS", "Squares, triangles, donuts and other polygons join the circles"],
   "shapes:suits": ["CARD-SUIT PLANETS", "Hearts, clubs, spades and diamonds join the line-up"],
   "shapes:long": ["STRETCHED PLANETS", "Crosses, moons, stars, teardrops and clouds"],
@@ -714,22 +715,22 @@ function arcadeBest(meta, key, total) { var prev = meta.bestArc[key]; if (prev =
 function storeItems(cfg) {
   return [
     { id: "brush", name: "BRUSH +15%", desc: "Bigger brush (stacks)", price: cfg.priceBrush },
-    { id: "time", name: "+" + cfg.timeStackSec + " SECONDS", desc: "Longer clock on every remaining level (stacks)", price: cfg.priceTime },
-    { id: "peek", name: "PEEK", desc: "Once per level: live % readout for a few seconds", price: cfg.pricePeek },
+    { id: "time", name: "+" + cfg.timeStackSec + " SECONDS", desc: "Longer clock in every remaining solar system (stacks)", price: cfg.priceTime },
+    { id: "peek", name: "PEEK", desc: "Once per solar system: live % readout for a few seconds", price: cfg.pricePeek },
     { id: "auto", name: "AUTO-FINISH", desc: "At " + cfg.autoFinishPct + "% the planet colours its last squares for the best possible score", price: cfg.priceAuto },
     { id: "steady", name: "STEADY PAYOUT", desc: "+1 credit per planet graded B or better", price: cfg.priceSteady },
-    { id: "skips", name: "FREE SKIPS", desc: "Your first " + cfg.freeSkipCount + " skips each level give +" + cfg.freeSkipSec + " s", price: cfg.priceSkips },
+    { id: "skips", name: "FREE SKIPS", desc: "Your first " + cfg.freeSkipCount + " skips each solar system give +" + cfg.freeSkipSec + " s", price: cfg.priceSkips },
     { id: "boost", name: "MULTIPLIER BOOST", desc: "Tier-2 orders pay one step more (1 tier-2 pays x1.5)", price: cfg.priceBoost },
-    { id: "shield", name: "QUOTA SHIELD", desc: "Once per run: miss a quota by " + cfg.shieldMargin + " or less and still pass", price: cfg.priceShield },
+    { id: "shield", name: "STAR SHIELD", desc: "Once per run: miss a star target by " + cfg.shieldMargin + "\u2605 or less and still pass", price: cfg.priceShield },
     { id: "dialSize", name: "BRUSH SIZE DIAL", desc: "Up/down arrows by the planet: brush " + cfg.dialMinPct + "-" + cfg.dialMaxPct + "% in " + cfg.dialStepPct + "% steps", price: cfg.priceDialSize },
     { id: "dialShape", name: "BRUSH SHAPE DIAL", desc: "Switch the brush between circle, square and triangle", price: cfg.priceDialShape },
-    { id: "undo", name: "UNDO", desc: "Take back your last stroke, " + cfg.undoCount + " times per level", price: cfg.priceUndo },
-    { id: "freeze", name: "TIME FREEZE", desc: "Once per level: stop the clock for " + cfg.freezeSec + " s", price: cfg.priceFreeze },
+    { id: "undo", name: "UNDO", desc: "Take back your last stroke, " + cfg.undoCount + " times per solar system", price: cfg.priceUndo },
+    { id: "freeze", name: "TIME FREEZE", desc: "Once per solar system: stop the clock for " + cfg.freezeSec + " s", price: cfg.priceFreeze },
     { id: "bucket", name: "FILL BUCKET", desc: "Once per planet: tap an area to flood it with your brush terrain", price: cfg.priceBucket },
-    { id: "cushion", name: "GRADE CUSHION", desc: "Your worst planet each level scores points one grade higher", price: cfg.priceCushion },
-    { id: "loyalty", name: "LOYALTY CARD", desc: "Every " + cfg.loyaltyEvery + "th planet you ship in a level pays double credits", price: cfg.priceLoyalty },
+    { id: "cushion", name: "GRADE CUSHION", desc: "Your worst planet each solar system gets reviewed one grade higher", price: cfg.priceCushion },
+    { id: "loyalty", name: "LOYALTY CARD", desc: "Every " + cfg.loyaltyEvery + "th planet you ship in a solar system pays double credits", price: cfg.priceLoyalty },
     { id: "intern", name: "INTERN", desc: "Every planet starts with about " + cfg.internPct + "% already painted with a terrain it needs", price: cfg.priceIntern },
-    { id: "sous", name: "SOUS-CHEF", desc: "Your well starts each level holding a tier-2 terrain you can make", price: cfg.priceSous },
+    { id: "sous", name: "SOUS-CHEF", desc: "Your well starts each solar system holding a tier-2 terrain you can make", price: cfg.priceSous },
     { id: "tip", name: "SPEED TIP", desc: "+" + cfg.tipCredits + " credits for a planet shipped in under " + cfg.tipSec + " s graded B or better", price: cfg.priceTip }
   ];
 }
@@ -769,7 +770,7 @@ function hqItems(cfg) {
   return [
     { id: "slots4", name: "4 STORE SLOTS", desc: "The store shows 4 items", price: cfg.hqSlots },
     { id: "reroll", name: "FREE STORE REROLL", desc: "One free reroll per store visit", price: cfg.hqReroll },
-    { id: "headStart", name: "HEAD START", desc: "+10 s on every level", price: cfg.hqHeadStart },
+    { id: "headStart", name: "HEAD START", desc: "+10 s in every solar system", price: cfg.hqHeadStart },
     { id: "bigBrush", name: "BIGGER STARTING BRUSH", desc: "Brush x1.15", price: cfg.hqBigBrush },
     { id: "suns", name: "SUN STYLES", desc: "Cosmetic: rings, spots and pulsing suns", price: cfg.hqSuns },
     { id: "hats", name: "ALIEN HATS", desc: "Cosmetic: customers wear hats", price: cfg.hqHats }
