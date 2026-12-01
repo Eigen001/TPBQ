@@ -233,26 +233,12 @@ function chip(id) {
 }
 function tname(id) { return id === ANY ? "ANY" : TERRAINS[id].name; }
 
-/* ----- v1.9 pixel aliens: head + body + legs, each chosen by a terrain of the order (head = biggest share, body = 2nd, legs = 3rd),
-   so the next customer in line hints at what they will order. The old SVG aliens (alienSVGOld / alienSVGPoster) are kept but unused. ----- */
-var ALIEN_HEAD = { 1: "Moss crest", 5: "Moss crest", 8: "Moss crest", 11: "Moss crest", 17: "Moss crest", 19: "Moss crest", 20: "Moss crest",
-  2: "Nomad wrap", 12: "Nomad wrap", 18: "Nomad wrap", 21: "Nomad wrap", 23: "Nomad wrap", 24: "Nomad wrap", 28: "Nomad wrap",
-  3: "Fishbowl", 4: "Fishbowl", 13: "Fishbowl", 22: "Fishbowl", 25: "Fishbowl",
-  6: "Rock horns", 7: "Rock horns", 15: "Rock horns", 16: "Rock horns", 26: "Rock horns", 27: "Rock horns",
-  9: "Frost eye", 10: "Frost eye", 14: "Frost eye", 29: "Frost eye" };
-var ALIEN_BODY = { 1: "Bark vest", 8: "Bark vest", 11: "Bark vest", 17: "Bark vest", 20: "Bark vest", 5: "Office suit", 19: "Office suit",
-  2: "Sand robe", 12: "Sand robe", 18: "Sand robe", 21: "Sand robe", 23: "Sand robe", 24: "Sand robe", 28: "Sand robe",
-  3: "Scale tunic", 4: "Scale tunic", 13: "Scale tunic", 22: "Scale tunic", 25: "Scale tunic",
-  6: "Fur coat", 7: "Fur coat", 9: "Fur coat", 10: "Fur coat", 14: "Fur coat", 15: "Fur coat", 16: "Fur coat", 26: "Fur coat", 27: "Fur coat", 29: "Fur coat" };
-var ALIEN_LEGS = { 3: "Tentacles", 10: "Whale tail", 13: "Whale tail", 4: "Duck feet", 18: "Duck feet", 21: "Duck feet", 22: "Duck feet",
-  1: "Hooves", 5: "Hooves", 6: "Hooves", 19: "Hooves", 26: "Hooves", 8: "Paws", 20: "Paws", 24: "Paws",
-  7: "Hairy claws", 15: "Hairy claws", 16: "Hairy claws", 17: "Hairy claws", 29: "Hairy claws",
-  2: "Bird feet", 9: "Bird feet", 11: "Bird feet", 12: "Bird feet", 14: "Bird feet", 23: "Bird feet", 27: "Bird feet", 28: "Bird feet", 25: "Hover disk" };
+/* ----- v1.9.2 pixel aliens from the terrain cast (js/sprites.js): head = a character of the order's biggest terrain, body = 2nd, legs = 3rd.
+   The pick is seeded by the customer's name, so the next alien in line hints at what they will order. ----- */
 function alienSVG(o) {
-  var s = (o.slots || []).slice().sort(function (a, b) { return b.pct - a.pct; }).map(function (q) { return q.terrain; });
+  var s = (o.slots || []).slice().sort(function (a, b) { return b.pct - a.pct; }).map(function (q) { return q.terrain; }), salt = o.name || "TPBQ";
   if (!s.length) s = [o.tint || 2];
-  var h = SPRITES.heads[ALIEN_HEAD[s[0]]] || SPRITES.heads["Nomad wrap"], b = SPRITES.bodies[ALIEN_BODY[s[1] || s[0]]] || SPRITES.bodies["Office suit"],
-    l = SPRITES.legs[ALIEN_LEGS[s[2] || s[0]]] || SPRITES.legs["Hover disk"], hat = hatSVG(o);
+  var h = castFor(s[0], salt + "h").head, b = castFor(s[1] || s[0], salt + "b").body, l = castFor(s[2] || s[0], salt + "l").legs, hat = hatSVG(o);
   return '<div class="pxal"><img src="' + l + '" alt=""><img src="' + b + '" alt=""><img src="' + h + '" alt="">' + (hat ? '<svg class="pxhat" viewBox="0 -4 58 84">' + hat + "</svg>" : "") + "</div>";
 }
 /* ----- v1.9.1 Megacredits symbol: an amber coin (ink rim, poster drop shadow) holding George's glyph: an "M" whose right leg is the
@@ -290,7 +276,7 @@ function alienSVGOld(o, p) {
 PCOL = PCOL.concat(["#8a5442", "#1c6a3a", "#b4ccc0", "#8ec4ea", "#84ba54", "#c8702c", "#16347a", "#e6eef4", "#6a5048", "#6e1810",
   "#688848", "#f2c86a", "#d4cc74", "#c6ac54", "#f4dca0", "#3c92c4", "#c05c3a", "#a09654",
   "#a8dcd0", "#b8a888", "#7a8696", "#b89bd8", "#3b3580"]); // v1.9: 28 dunes (lilac), 29 ice cave (indigo)
-var PSTEP = { 8: 20, 13: 30, 14: 30, 10: 30, 28: 30, 29: 28 }, PINKC = { 13: "#f4e6c8", 15: "#f4e6c8", 16: "#f2913d", 27: "#14262b" };
+var PSTEP = { 8: 20, 13: 30, 14: 30, 10: 30, 16: 32, 28: 30, 29: 28 }, PINKC = { 13: "#f4e6c8", 15: "#f4e6c8", 16: "#f2913d", 27: "#14262b" };
 (function () { for (var id = 7; id < TERRAINS.length; id++) { var c = TERRAINS[id].color; TCOL[id] = rgb(mix(c, [255, 255, 255], 0.35)); PAINT[id] = posterPaint(id); } })();
 function inkSym2(x, id, r) {
   var k, ink = x.strokeStyle;
@@ -305,7 +291,12 @@ function inkSym2(x, id, r) {
   else if (id === 13) { sub(3, 0, 0, 1); for (k = 0; k < 3; k++) { x.beginPath(); x.arc(-16 + k * 16, 14 + r() * 8, 3.5, 0, 7); x.stroke(); } }
   else if (id === 14) { for (k = 0; k < 3; k++) { var a = k * Math.PI / 3; x.moveTo(Math.cos(a) * 14, Math.sin(a) * 14 - 6); x.lineTo(-Math.cos(a) * 14, -Math.sin(a) * 14 - 6); } x.moveTo(-26, 20); x.quadraticCurveTo(-6, 10, 26, 20); x.stroke(); }
   else if (id === 15) { x.moveTo(-20, 16); x.lineTo(-20, 0); x.quadraticCurveTo(-20, -20, 0, -20); x.quadraticCurveTo(20, -20, 20, 0); x.lineTo(20, 16); x.closePath(); x.fillStyle = "#241814"; x.fill(); x.stroke(); }
-  else if (id === 16) { x.lineWidth *= 1.5; x.moveTo(-28, -6); x.lineTo(-12, 4); x.lineTo(-2, -10); x.lineTo(10, 6); x.lineTo(26, -4); x.moveTo(-2, -10); x.lineTo(2, -24); x.moveTo(10, 6); x.lineTo(14, 22); x.stroke(); x.fillStyle = "#f7cf73"; x.beginPath(); x.arc(-12, 4, 3.5, 0, 7); x.fill(); }
+  else if (id === 16) { // VOLCANOES (v1.9.2, was MAGMA): a dark cone with a glowing crater, a lava run and a puff of smoke
+    x.moveTo(-26, 20); x.lineTo(-6, -12); x.lineTo(6, -12); x.lineTo(26, 20); x.closePath(); x.fillStyle = "#2a1618"; x.fill(); x.stroke();
+    x.beginPath(); x.moveTo(-6, -12); x.lineTo(6, -12); x.lineTo(3, -7); x.lineTo(-3, -7); x.closePath(); x.fillStyle = "#ffb03a"; x.fill();
+    x.beginPath(); x.moveTo(1, -8); x.quadraticCurveTo(-4, 2, 2, 8); x.quadraticCurveTo(6, 13, 3, 19); x.lineWidth *= 1.1; x.stroke(); x.lineWidth /= 1.1;
+    x.fillStyle = "rgba(244,230,200,.85)"; x.beginPath(); x.arc(-2, -20, 5, 0, 7); x.arc(6, -25, 6, 0, 7); x.arc(14, -30, 4, 0, 7); x.fill();
+  }
   else if (id === 17) { [[-10, -10], [0, -18], [10, -8]].forEach(function (p) { x.moveTo(p[0], 14); x.lineTo(p[0], p[1]); }); x.moveTo(-26, 21); x.lineTo(-6, 21); x.moveTo(8, 24); x.lineTo(26, 24); x.stroke(); x.fillStyle = ink; [[-10, -10], [0, -18], [10, -8]].forEach(function (p) { x.beginPath(); x.ellipse(p[0], p[1], 2.5, 5, 0, 0, 7); x.fill(); }); }
   else if (id === 18) { x.ellipse(-2, 12, 22, 9, 0, 0, 7); x.fillStyle = "#46beba"; x.fill(); x.stroke(); x.beginPath(); x.moveTo(8, 8); x.quadraticCurveTo(12, -6, 6, -16); for (k = 0; k < 4; k++) { var b = -2.9 + k * 0.85; x.moveTo(6, -16); x.quadraticCurveTo(6 + Math.cos(b) * 8, -22 + Math.sin(b) * 4, 6 + Math.cos(b) * 15, -14 + Math.sin(b) * 6); } x.stroke(); }
   else if (id === 19) { sub(5, 0, -6, 0.9); x.beginPath(); x.moveTo(-30, 22); x.quadraticCurveTo(0, 6, 30, 22); x.stroke(); }

@@ -1,6 +1,6 @@
 "use strict";
 /* ================= UI: screens, input, game loop, settings ================= */
-var BUILD = "1.9.1"; // must match <meta name="tpbq-build"> in index.html
+var BUILD = "1.9.2"; // must match <meta name="tpbq-build"> in index.html
 document.body.classList.toggle("poster", POSTER()); // art style first, so nothing below can leave the game in the wrong look
 function bind(id, fn) { var el = $(id); if (el) el.onclick = fn; } // a missing button (old index.html) must never stop the game loading
 function loadMeta() {
@@ -559,20 +559,23 @@ function miniPlanet(pic) {
 }
 function arcadeKey() { return (CONFIG.arcadeCount || "R") + (CONFIG.randomShapes ? "S" : "C") + (CONFIG.arcadeTier2 && t2Unlocked() ? "T" : "") + (CONFIG.arcadeDialSize ? "z" : "") + (CONFIG.arcadeDialShape ? "h" : ""); }
 var spinToken = 0;
-function spinGrade(final, gi, done) { // slot-machine reel for the overall grade, then the grade sting
-  var el = $("ogReel"), my = ++spinToken, n = 0, steps = 22, letters = GRADES;
+function spinGrade(final, gi, done) { // slot-machine reels: the overall grade and the round score spin together and land at the same moment, then the grade sting
+  var el = $("ogReel"), sc = $("scoreReel"), my = ++spinToken, n = 0, steps = 22, letters = GRADES;
   if (!el) return;
-  if (final === "-") { el.textContent = "-"; el.classList.add("stop"); AudioSys.music(null); AudioSys.sfx("sting", 5); if (done) done(); return; }
-  el.classList.add("spinning");
+  var scoreFinal = sc ? +sc.getAttribute("data-final") : 0, digits = String(Math.abs(scoreFinal)).length;
+  function landScore() { if (sc) { sc.textContent = scoreFinal; sc.classList.remove("spinning", "roll"); sc.classList.add("stop"); } }
+  if (final === "-") { el.textContent = "-"; el.classList.add("stop"); landScore(); AudioSys.music(null); AudioSys.sfx("sting", 5); if (done) done(); return; }
+  el.classList.add("spinning"); if (sc) sc.classList.add("spinning");
   (function tick() {
     if (my !== spinToken) return;
     if (n < steps) {
       el.textContent = letters[(n * 5 + 3) % letters.length]; AudioSys.sfx("reel", n);
       el.classList.remove("roll"); void el.offsetWidth; el.classList.add("roll");
+      if (sc) { var lo = Math.pow(10, digits - 1), v = digits > 1 ? lo + Math.floor(Math.random() * (lo * 9)) : Math.floor(Math.random() * 10); sc.textContent = v; sc.classList.remove("roll"); void sc.offsetWidth; sc.classList.add("roll"); }
       n++; setTimeout(tick, 45 + Math.pow(n / steps, 3) * 330);
       return;
     }
-    el.textContent = final; el.classList.remove("spinning", "roll"); el.classList.add("stop", "g" + gi);
+    el.textContent = final; el.classList.remove("spinning", "roll"); el.classList.add("stop", "g" + gi); landScore();
     AudioSys.music(null); AudioSys.sfx("sting", gi); if (gi <= 1) Haptic.confirm(); else if (gi >= 4) Haptic.error(); else Haptic.tap();
     setTimeout(function () { if (my === spinToken && phase === "recap") AudioSys.music("recap"); }, 3200);
     if (done) done();
@@ -581,7 +584,9 @@ function spinGrade(final, gi, done) { // slot-machine reel for the overall grade
 function showResults() {
   var sum = summarizeRound(round), body = $("recapBody"), html = "", res = null, lvl = "", best = false, prac = !!spec.practice;
   sys = makeSystem(round.results, makeRng(newSeed()), !!META.hq.suns); solarT = 0; solarSel = -1; stockEarned = 0;
-  var credits = "pay " + mc(sum.payments) + " &nbsp;" + (sum.bonus >= 0 ? "+" : "&minus;") + " " + Math.abs(sum.bonus) + " grade bonus" + (sum.t2 ? " &nbsp;(incl. " + sum.t2 + " tier-2 multiplier)" : "") + (sum.steady ? " &nbsp;+ " + sum.steady + " steady payout" : "") + (sum.tips ? " &nbsp;+ " + sum.tips + " speed tips" : "") + (sum.loyalty ? " &nbsp;+ " + sum.loyalty + " loyalty card" : "");
+  var extras = [(sum.bonus >= 0 ? "+" : "&minus;") + Math.abs(sum.bonus) + (sum.bonus >= 0 ? " grade bonus" : " grade penalty")];
+  if (sum.steady) extras.push("+" + sum.steady + " steady payout"); if (sum.tips) extras.push("+" + sum.tips + " in tips"); if (sum.loyalty) extras.push("+" + sum.loyalty + " loyalty card");
+  var credits = "Jobs paid " + mc(sum.payments) + (sum.t2 ? " (" + sum.t2 + " of it for tier-2 terrain)" : "") + ", " + extras.join(", ") + ".";
   var reel = '<div class="og">OVERALL GRADE <b id="ogReel" class="reel">?</b></div>';
   if (spec.story) {
     lvl = "GALAXY " + (spec.g + 1) + " &middot; " + (spec.boss ? "BOSS" : "LEVEL " + (spec.l + 1));
@@ -589,13 +594,13 @@ function showResults() {
     if (RUN.level >= LPG && !META.arcadeTier2Unlocked) { META.arcadeTier2Unlocked = true; saveMeta(); }
     if (RUN.over) { best = RUN.points > META.best; stockEarned = endRun(RUN, META, CONFIG); saveMeta(); }
     saveRun();
-    html = '<div id="totals"><div class="lbl">' + lvl + '</div><div class="big">' + sum.points + " / " + res.quota + ' PTS</div>' + (sum.cushion ? '<div class="sm">incl. +' + sum.cushion + " grade cushion</div>" : "") +
+    html = '<div id="totals"><div class="lbl">' + lvl + '</div><div class="big"><span id="scoreReel" class="reel sreel" data-final="' + sum.points + '">?</span> / ' + res.quota + ' PTS</div>' + (sum.cushion ? '<div class="sm">incl. +' + sum.cushion + " grade cushion</div>" : "") +
       '<div id="stamp" class="stamp hide ' + (res.passed ? "pass" : "fail") + '">' + (res.shielded ? "SHIELDED PASS" : res.passed ? "QUOTA PASSED" : "QUOTA FAILED") + "</div>" + reel +
       '<div id="newBest" class="newbest hide">NEW BEST RUN!</div>' +
-      '<div class="sm">credits earned: ' + mc(sum.total) + " &nbsp;(" + credits + ")<br>wallet: " + mc(RUN.wallet) + " &middot; run points: " + RUN.points + "</div></div>";
+      '<div class="sm">You made ' + mc(sum.total) + " this level. " + credits + "<br>Wallet " + mc(RUN.wallet) + ". Run points " + RUN.points + ".</div></div>";
     $("recapTitle").textContent = "LEVEL REVIEW";
   } else if (prac) {
-    html = '<div id="totals"><div class="lbl">PRACTICE PLANET</div>' + reel + '<div class="sm">Practice earns nothing. In a real round you keep painting planets until the clock runs out.</div></div>';
+    html = '<div id="totals"><div class="lbl">PRACTICE PLANET</div>' + reel + '<div class="sm">Practice doesn’t pay. In a real round you keep painting planets until the clock hits zero.</div></div>';
     $("recapTitle").textContent = "PRACTICE REVIEW";
   } else {
     var hist = loadJSON("tpbq_hist_arc"); if (!Array.isArray(hist)) hist = [];
@@ -603,14 +608,14 @@ function showResults() {
     hist.unshift({ t: (dnow.getMonth() + 1) + "/" + dnow.getDate() + " " + dnow.getHours() + ":" + ("0" + dnow.getMinutes()).slice(-2), k: arcadeKey(), total: sum.total, grade: sum.overall, planets: sum.planets, skipped: sum.skipped });
     hist = hist.slice(0, 40); saveJSON("tpbq_hist_arc", hist);
     best = sum.planets > 0 && arcadeBest(META, arcadeKey(), sum.total); saveMeta();
-    html = '<div id="totals"><div class="lbl">ROUND SCORE</div><div class="big">' + mc(sum.total) + '</div>' + reel +
-      '<div id="newBest" class="newbest hide">NEW HIGH SCORE!</div><div class="sm">' + credits + "<br>best with these options: " + mc(META.bestArc[arcadeKey()]) + "</div></div>";
+    html = '<div id="totals"><div class="lbl">ROUND SCORE</div><div class="big"><span id="scoreReel" class="reel sreel" data-final="' + sum.total + '">?</span>' + MC_SVG + '</div>' + reel +
+      '<div id="newBest" class="newbest hide">NEW HIGH SCORE!</div><div class="sm">' + credits + "<br>Your best with these settings: " + mc(META.bestArc[arcadeKey()]) + "</div></div>";
     $("recapTitle").textContent = "QUARTERLY PLANET REVIEW";
   }
   body.innerHTML = html;
   if (!round.results.length) {
     var none = document.createElement("div"); none.className = "pcard"; none.style.fontSize = "17px";
-    none.textContent = "No planets finished. Legal has been notified. (Unfinished planets earn nothing.)";
+    none.textContent = "Not a single planet shipped. Legal has been notified. (Half-painted planets don't pay.)";
     body.appendChild(none);
   }
   round.results.forEach(function (p, i) {
@@ -618,7 +623,8 @@ function showResults() {
     el.appendChild(miniPlanet(p.pic));
     var t = '<div class="pname">' + p.order.planet + "<small>for " + p.order.name + '</small></div><table><tr><td>#' + (i + 1) + '</td><td class="n">target</td><td class="n">got</td><td class="n">diff</td></tr>';
     p.rows.forEach(function (r) { t += '<tr><td style="color:' + TCOL[r.terrain] + '">' + tname(r.terrain) + '</td><td class="n">' + r.target + '%</td><td class="n">' + r.actual + '%</td><td class="n">' + r.err + "</td></tr>"; });
-    t += '<tr><td colspan="3">SUM DIFF</td><td class="n">' + p.S + '</td></tr><tr><td colspan="4">base ' + p.basePay + (p.order.mult > 100 ? " x" + p.order.mult / 100 : "") + " &rarr; paid " + p.paid + (p.t2 ? " (incl. +" + p.t2 + " tier-2)" : "") + (p.steady ? " +" + p.steady : "") + (p.tip ? " +" + p.tip + " tip" : "") + MC_SVG + " &middot; " + p.seconds.toFixed(1) + "s &middot; " + p.points + " pts" + (p.vip ? " (VIP: nothing below B)" : "") + "</td></tr></table>";
+    var extra = (p.steady ? " +" + p.steady + " steady" : "") + (p.tip ? " +" + p.tip + " tip" : "");
+    t += '<tr><td colspan="3">TOTAL OFF</td><td class="n">' + p.S + '</td></tr><tr><td colspan="4">Paid ' + mc(p.paid) + (p.order.mult > 100 ? " (" + p.basePay + " x" + p.order.mult / 100 + " for tier-2)" : "") + extra + ". Done in " + p.seconds.toFixed(1) + " s for " + p.points + " pts." + (p.vip ? " VIP client: below a B pays nothing." : "") + "</td></tr></table>";
     var w = document.createElement("div"); w.style.flex = "1"; w.innerHTML = t; el.appendChild(w);
     var g = document.createElement("div"); g.className = "pg"; g.innerHTML = p.grade + "<small>GRADE</small>"; el.appendChild(g);
     body.appendChild(el);
@@ -630,9 +636,9 @@ function showResults() {
   var hl = "";
   if (!spec.story && !prac) {
     var mine = (loadJSON("tpbq_hist_arc") || []).filter(function (h) { return h.k === arcadeKey(); }).slice(0, 10);
-    hl = '<div class="hist">LAST ' + mine.length + " ROUNDS WITH THESE OPTIONS<br>" + mine.map(function (h) { return h.t + " &middot; " + mc(h.total) + " &middot; " + h.grade + " &middot; " + h.planets + " planets, " + h.skipped + " skipped"; }).join("<br>") + "</div>";
+    hl = '<div class="hist">YOUR LAST ' + mine.length + " ROUNDS WITH THESE SETTINGS<br>" + mine.map(function (h) { return h.t + " &middot; " + mc(h.total) + " &middot; " + h.grade + " &middot; " + h.planets + " planets, " + h.skipped + " skipped"; }).join("<br>") + "</div>";
   }
-  rest.innerHTML = (prac ? "" : '<div class="stats">planets finished: ' + sum.planets + " &middot; skipped: " + sum.skipped + "<br>avg seconds / planet: " + (sum.planets ? sum.avgSeconds.toFixed(1) : "-") + "</div>") +
+  rest.innerHTML = (prac ? "" : '<div class="stats">' + sum.planets + (sum.planets === 1 ? " planet" : " planets") + " shipped, " + sum.skipped + " skipped." + (sum.planets ? " About " + sum.avgSeconds.toFixed(1) + " s a planet." : "") + "</div>") +
     '<div class="rbtns">' + btns + '</div><div class="rbtns"><button id="rcMute" class="small"></button></div>' + hl;
   body.appendChild(rest);
   if ($("rcNext")) $("rcNext").onclick = function () { spinToken++; AudioSys.sfx("tap"); if (RUN.over) pageRunEnd(); else pageStore(true); };
@@ -705,14 +711,14 @@ function wellArt(el, a, b, out) { // little "A + B -> well" picture
 }
 function botSlide(b) {
   var rec = BOT_RECIPES[b], lines = Object.keys(rec).map(function (k) { return recipeLine(+k, BOT_NAMES[b], rec[k]); }).join("");
-  var notes = Object.keys(rec).filter(function (k) { return +k > 6; }).map(function (k) { var rc = recipeFor(+k); return "<br>" + TERRAINS[k].name + " is itself made: " + recipeText(+k) + "."; }).join("");
-  return { h: BOT_NAMES[b] + " UNLOCKED", html: lines + '<p>Drag a terrain into your <b>WELL</b>, tap the ' + BOT_NAMES[b] + ' at the planet corner, then tap the well and paint with the result. No recipe for what is in the well? Nothing happens.' + notes + "</p>",
+  var notes = Object.keys(rec).filter(function (k) { return +k > 6; }).map(function (k) { var rc = recipeFor(+k); return "<br>You make " + TERRAINS[k].name + " first: " + recipeText(+k) + "."; }).join("");
+  return { h: BOT_NAMES[b] + " UNLOCKED", html: lines + '<p>Drag a terrain into your <b>WELL</b> and tap the ' + BOT_NAMES[b] + ' in the planet\'s corner. Then tap the well and paint with what comes out. If the bot has no recipe for what\'s in the well, nothing happens.' + notes + "</p>",
     draw: function (el) { var s = document.createElement("div"); s.className = "bigbot"; s.style.color = BOT_COL[b]; s.style.borderColor = BOT_COL[b]; s.innerHTML = botSVG(b); el.appendChild(s); var k = +Object.keys(rec)[0]; wellArt(el, k, null, rec[k]); } };
 }
 function mixSlide(id) {
   var m = MIXES.filter(function (x) { return x.id === id; })[0];
   return { h: "NEW RECIPE: " + TERRAINS[m.out].name, html: recipeLine(m.a, "+ " + TERRAINS[m.b].name, m.out) +
-    "<p>Drag " + TERRAINS[m.a].name + " into your <b>WELL</b>, then drag " + TERRAINS[m.b].name + " in too (either order). They combine into " + TERRAINS[m.out].name + ". Then tap the well and paint with it. If the second terrain is not a recipe with what is in the well, it just replaces it. Drag ERASE into the well to empty it.</p>",
+    "<p>Drag " + TERRAINS[m.a].name + " and " + TERRAINS[m.b].name + " into your <b>WELL</b>, in either order, and they turn into " + TERRAINS[m.out].name + ". Tap the well to paint with it. Drop in something that doesn't match and it just replaces what's there. Drag ERASE in to empty the well.</p>",
     draw: function (el) { wellArt(el, m.a, m.b, m.out); } };
 }
 function galaxySlides(info) {
@@ -723,11 +729,11 @@ function galaxySlides(info) {
   mixes.forEach(function (id) { var m = MIXES.filter(function (x) { return x.id === id; })[0]; adds.push("<li><b>NEW RECIPE: " + TERRAINS[m.out].name + "</b> " + TERRAINS[m.a].name + " + " + TERRAINS[m.b].name + "</li>"); });
   if (info.newTerrains.length) adds.push("<li><b>NOW ORDERED:</b> " + chipRow(info.newTerrains) + "</li>");
   if (g > 0) adds.push("<li><b>STILL IN EFFECT:</b> everything from earlier galaxies</li>");
-  if (g === 0) adds = ["<li><b>" + CONFIG.galaxyTerrains[0] + " TERRAINS PER ORDER</b>, round planets in all sizes</li>", "<li><b>YOUR MIXING WELL</b> sits right of the paints. Recipes and bots arrive in later galaxies.</li>", "<li><b>" + LPG + " LEVELS</b>: " + (LPG - 1) + " normal, then a boss</li>"];
+  if (g === 0) adds = ["<li><b>" + CONFIG.galaxyTerrains[0] + " TERRAINS PER ORDER</b>, round planets in all sizes</li>", "<li><b>YOUR MIXING WELL</b> is next to the paints. You'll get recipes and bots in later galaxies.</li>", "<li><b>" + LPG + " LEVELS</b>: " + (LPG - 1) + " normal, then a boss</li>"];
   sl.push({ h: '<small>GALAXY ' + (g + 1) + " OF " + GALAXIES + "</small>" + info.name.toUpperCase(), html: "<ul>" + adds.join("") + "</ul>",
     draw: function (el) { var c = document.createElement("canvas"); c.className = "galart"; el.appendChild(c); drawGalaxyArt(c, info); } });
   if (info.comp && info.comp.indexOf("bot:") === 0) sl.push(botSlide(info.comp.slice(4)));
-  if (info.comp && info.comp.indexOf("shapes:") === 0) sl.push({ h: COMP_INFO[info.comp][0], html: "<p>" + COMP_INFO[info.comp][1] + ". Same brush, same scoring: percentages are of the planet's own squares.</p>", draw: function (el) { shapeThumbs(el, SHAPE_SETS[info.comp.slice(7)]); } });
+  if (info.comp && info.comp.indexOf("shapes:") === 0) sl.push({ h: COMP_INFO[info.comp][0], html: "<p>" + COMP_INFO[info.comp][1] + ". Same brush and same scoring. Percentages count only the planet's own squares.</p>", draw: function (el) { shapeThumbs(el, SHAPE_SETS[info.comp.slice(7)]); } });
   if (info.comp === "size") sl.push({ h: COMP_INFO.size[0], html: "<p>" + COMP_INFO.size[1] + ".</p>", draw: function (el) { shapeThumbs(el, ["circle"]); var a = el.lastChild; a.style.width = a.style.height = "28px"; shapeThumbs(el, ["circle"]); } });
   mixes.forEach(function (id) { sl.push(mixSlide(id)); });
   return sl;
@@ -918,15 +924,15 @@ function tutorial() {
   var gm = CONFIG.gradeMaxSum, pb = CONFIG.pointsByGrade;
   var demo = { tint: 3, look: { head: 0, eyes: 2, antenna: 1 }, slots: [{ terrain: 1, pct: 50 }, { terrain: 3, pct: 30 }, { terrain: 2, pct: 20 }] };
   var slides = [
-    { h: "1 &middot; THE ORDER", html: "<p>Alien clients want tiny planets. Each one orders a mix of terrains by percentage: here, <b>50% FOREST, 30% SEA, 20% DESERT</b>. The thought bubble above them shows what the job pays, in <b>Megacredits</b>: the symbol " + MC_SVG + " after a number means MC, short for <b>Megacredits</b>, the TPBQ Corp. currency. Spend them in the store between levels.</p><p>Each alien is put together from parts that match its order, so the <b>next</b> alien in line hints at what they will ask for.</p>",
+    { h: "1 &middot; THE ORDER", html: "<p>Aliens are lining up for custom planets. This one wants <b>50% FOREST, 30% SEA and 20% DESERT</b>. The bubble over their head is what the job pays, in <b>Megacredits</b> " + MC_SVG + " (MC for short). Spend them in the store between levels.</p><p>Customers dress for what they want. Check who's next in line and you'll have a good idea what's coming.</p>",
       draw: function (el) { el.innerHTML = '<div class="tdemo"><div class="ksvg">' + alienSVG(demo, "t") + '</div><div class="tbub"><div class="tpay">' + mc(8) + '</div>' + demo.slots.map(function (s) { return '<div class="oline">' + chip(s.terrain) + '<span class="nm">' + TERRAINS[s.terrain].name + '</span><span class="pc">' + s.pct + "%</span></div>"; }).join("") + "</div></div>"; } },
-    { h: "2 &middot; PAINT", html: "<p>Tap a terrain swatch at the bottom, then <b>press and hold on the planet</b> to spray it. Paint over mistakes freely. When the planet is " + CONFIG.paintFinishPct + "% covered it ships and the next client steps up. Stuck? <b>SKIP</b> them.</p>",
+    { h: "2 &middot; PAINT", html: "<p>Pick a terrain at the bottom, then <b>hold your finger on the planet</b> to spray it on. Made a mess? Just paint over it. Once the planet is " + CONFIG.paintFinishPct + "% covered it ships and the next customer steps up. Can't face this one? Hit <b>SKIP</b>.</p>",
       draw: function (el) { var c = document.createElement("canvas"); el.appendChild(c); drawDemoPlanet(c, [1, 3, 2], 0.7); } },
-    { h: "3 &middot; WELLS &amp; TIER 2", html: "<p><b>Drag</b> a swatch into the <b>WELL</b> to the right of the paints. Drop a second terrain in: if it's a recipe they combine (DESERT + SEA = BEACH), if not it replaces the first. Bots at the planet corners transform what's in the well. Tap the well to paint with it. Orders with tier-2 terrains pay up to <b>x2</b>.</p>",
+    { h: "3 &middot; WELLS &amp; TIER 2", html: "<p><b>Drag</b> a terrain into the <b>WELL</b> next to the paints, then drop in a second one. If the two make a recipe they combine, so DESERT and SEA make BEACH. If not, the new one just replaces the old. Bots in the planet's corners change whatever is in the well. Tap the well to paint with it. Fancy tier-2 terrains can double what an order pays.</p>",
       draw: function (el) { wellArt(el, 2, 3, 21); } },
-    { h: "4 &middot; SCORING", html: "<p>Add up how far each percentage is off. <b>" + gm[0] + " or less = S</b>, " + gm[1] + " = A, " + gm[2] + " = B, " + gm[3] + " = C, " + gm[4] + " = D, more = F. Better grades pay more credits and earn points: S " + pb[0] + ", A " + pb[1] + ", B " + pb[2] + ", C " + pb[3] + ", D " + pb[4] + ". Grades are revealed at the end of the round.</p>",
+    { h: "4 &middot; SCORING", html: "<p>For each terrain, see how far off you were, then add it all up. <b>" + gm[0] + " or less is an S</b>. Up to " + gm[1] + " is an A, " + gm[2] + " a B, " + gm[3] + " a C and " + gm[4] + " a D. Anything worse is an F. Better grades pay more and earn more points (S " + pb[0] + ", A " + pb[1] + ", B " + pb[2] + ", C " + pb[3] + ", D " + pb[4] + "). You find out your grades when the round ends.</p>",
       draw: function (el) { el.innerHTML = '<table class="ttab"><tr><td></td><td>target</td><td>got</td><td>diff</td></tr><tr><td>FOREST</td><td>50</td><td>53</td><td>3</td></tr><tr><td>SEA</td><td>30</td><td>28</td><td>2</td></tr><tr><td>DESERT</td><td>20</td><td>19</td><td>1</td></tr><tr><td><b>SUM</b></td><td></td><td></td><td><b>6 = A</b></td></tr></table>'; } },
-    { h: "5 &middot; WIN &amp; HIGH SCORES", html: "<p><b>STORY:</b> " + GALAXIES + " galaxies of " + LPG + " levels. Each level is one " + CONFIG.roundSeconds + " s round with a points <b>quota</b>; miss it and the run ends. Every galaxy adds a new twist and every boss has a modifier. Spend credits in the store between levels. Your run points become <b>Stock</b> for permanent HQ unlocks.<br><b>ARCADE:</b> one round, score = credits.<br>Your best story run and arcade high score are on the main menu.</p>",
+    { h: "5 &middot; WIN &amp; HIGH SCORES", html: "<p><b>STORY:</b> " + GALAXIES + " galaxies with " + LPG + " levels each. Every level is a " + CONFIG.roundSeconds + "-second round with a points <b>quota</b>. Miss it and your run is over. Each new galaxy throws in a twist, and every boss has a nasty trick. Shop between levels. The points you earn turn into <b>Stock</b>, which buys permanent upgrades at HQ.<br><b>ARCADE:</b> one round, and your score is whatever you earn.<br>Your best scores are on the main menu.</p>",
       draw: function (el) { var c = document.createElement("canvas"); c.className = "galart"; el.appendChild(c); drawGalaxyArt(c, { g: 3, comp: "size" }); } }
   ];
   slideshow("HOW TO PLAY", slides, "tutorial", function (k) { if (k === 0) { mode = "practice"; beginLevel(); } else toStart(); }, ["PRACTICE PLANET", "MENU"]);

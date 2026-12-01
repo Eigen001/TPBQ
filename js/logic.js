@@ -1,5 +1,5 @@
 "use strict";
-var VERSION = "v1.9.1 build 2026-11-29 (Megacredits coin)";
+var VERSION = "v1.9.2 build 2026-11-30 (score reel, plainer text, more aliens)";
 
 /* ================= PURE LOGIC (no DOM) - tested by logic.test.mjs ================= */
 // THE one tunable object. Everything here is live-editable in the settings panel.
@@ -78,7 +78,7 @@ var TERRAINS = [
   T(7, "MOUNTAINS", [138, 84, 66], 2), T(8, "JUNGLE", [22, 96, 52], 2), T(9, "TUNDRA", [176, 204, 192], 2),
   T(10, "ICEBERG", [150, 200, 240], 2), T(11, "VALLEY", [132, 186, 84], 2), T(12, "CANYON", [200, 112, 44], 2),
   T(13, "DEEP SEA", [20, 44, 110], 2), T(14, "ARCTIC", [226, 238, 244], 2), T(15, "CAVE", [104, 78, 70], 2),
-  T(16, "MAGMA", [120, 26, 18], 3),
+  T(16, "VOLCANOES", [120, 26, 18], 3), // v1.9.2: was MAGMA
   T(17, "SWAMP", [104, 136, 72], 2), T(18, "OASIS", [84, 190, 160], 2), T(19, "PRAIRIE", [212, 204, 116], 2),
   T(20, "SAVANNA", [198, 172, 84], 2), T(21, "BEACH", [244, 220, 160], 2), T(22, "ESTUARY", [60, 146, 196], 2),
   T(23, "MESA", [190, 92, 58], 3), T(24, "SHRUBLAND", [160, 150, 84], 3),
