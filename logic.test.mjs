@@ -93,22 +93,22 @@ const baseSpec = { n: 3, shapes: ["circle"], sizeMin: 100, sizeMax: 100, tier2: 
 }
 // ---------- 5. bot recipes ----------
 {
-  const F = NAME("FOREST"), MT = NAME("MOUNTAINS"), D = NAME("DESERT"), J = NAME("JUNGLE"), MG = NAME("MAGMA");
+  const F = NAME("FOREST"), MT = NAME("MOUNTAINS"), D = NAME("DESERT"), J = NAME("JUNGLE"), MG = NAME("VOLCANOES");
   const owned = ctx.emptyOwned(); owned.bots.hot = true;
   const r = ctx.createPaintRound(cfg, { ...baseSpec, owned }, rng(2));
   const g = r.grid, Gs = g.G, mid = Math.floor(Gs / 2), row = mid * Gs;
   g.cells[row + mid - 3] = F; g.cells[row + mid - 1] = MT; g.cells[row + mid + 1] = D; r.blank -= 3; // mid+3 stays blank
   const ch = ctx.paintSpray(r, mid, mid + 0.5, 6, 0, { bot: "hot" });
   ok("5a Hot over Forest -> Jungle", g.cells[row + mid - 3] === J);
-  ok("5b Hot over Mountains -> Magma", g.cells[row + mid - 1] === MG);
+  ok("5b Hot over Mountains -> Volcanoes", g.cells[row + mid - 1] === MG);
   ok("5c Hot over Desert unchanged", g.cells[row + mid + 1] === D);
   ok("5d blank stays blank, only 2 cells changed", g.cells[row + mid + 3] === 0 && ch.length === 2 && r.blank === g.total - 3, [ch.length, r.blank, g.total]);
-  ok("5e without HighBot Mountains (and Magma, Mesa) are not makeable", !ctx.makeable(MT, owned) && !ctx.makeable(MG, owned) && !ctx.makeable(NAME("MESA"), ctx.allOwned() && owned));
+  ok("5e without HighBot Mountains (and Volcanoes, Mesa) are not makeable", !ctx.makeable(MT, owned) && !ctx.makeable(MG, owned) && !ctx.makeable(NAME("MESA"), ctx.allOwned() && owned));
   let never = true; const rr = rng(77);
   for (let i = 0; i < 1000; i++) { const o = ctx.generateOrder({ ...baseSpec, n: 5, tier2: true, owned }, cfg, rr); if (o.slots.some((s) => s.terrain === MT || s.terrain === MG)) never = false; }
   ok("5f never ordered when not makeable", never);
   const o2 = ctx.emptyOwned(); o2.bots.high = true; o2.bots.hot = true;
-  ok("5g HighBot + HotBot -> Mountains and Magma makeable", ctx.makeable(MT, o2) && ctx.makeable(MG, o2));
+  ok("5g HighBot + HotBot -> Mountains and Volcanoes makeable", ctx.makeable(MT, o2) && ctx.makeable(MG, o2));
   const r2 = ctx.createPaintRound(cfg, baseSpec, rng(2)); r2.grid.cells[row + mid] = F; r2.blank--;
   ok("5h a bot you do not own does nothing", ctx.paintSpray(r2, mid, mid + 0.5, 6, 0, { bot: "hot" }).length === 0);
   ok("5i 23 new terrains, every one has exactly one recipe", ctx.TERRAINS.length === 30 && ctx.TERRAINS.slice(7).every((t) => ctx.recipeFor(t.id)) && ctx.makeableList(ctx.allOwned()).length === 23);
@@ -163,7 +163,7 @@ const baseSpec = { n: 3, shapes: ["circle"], sizeMin: 100, sizeMax: 100, tier2: 
   }
   // multiplier table
   const T = (n) => ({ terrain: n });
-  ok("7 tier-2 count: tier-3 counts 2", ctx.tier2Count([T(1), T(NAME("JUNGLE")), T(NAME("MAGMA"))]) === 3);
+  ok("7 tier-2 count: tier-3 counts 2", ctx.tier2Count([T(1), T(NAME("JUNGLE")), T(NAME("VOLCANOES"))]) === 3);
   ok("7 multiplier x1.25 / x1.5 / x1.75 / x2, capped", [0, 1, 2, 3, 4, 6].map((k) => ctx.tier2Mult(k, false, cfg)).join() === "100,125,150,175,200,200");
   ok("7 multiplier boost adds a step only on tier-2 orders", ctx.tier2Mult(1, true, cfg) === 150 && ctx.tier2Mult(0, true, cfg) === 100 && ctx.tier2Mult(4, true, cfg) === 200);
   // multiplier reaches the credits, scales with grade
@@ -318,7 +318,7 @@ const baseSpec = { n: 3, shapes: ["circle"], sizeMin: 100, sizeMax: 100, tier2: 
 }
 // ---------- 13. wells, galaxies ----------
 {
-  const F = NAME("FOREST"), D = NAME("DESERT"), S = NAME("SEA"), B = NAME("BEACH"), J = NAME("JUNGLE"), MT = NAME("MOUNTAINS"), MG = NAME("MAGMA"), H = NAME("HILLS");
+  const F = NAME("FOREST"), D = NAME("DESERT"), S = NAME("SEA"), B = NAME("BEACH"), J = NAME("JUNGLE"), MT = NAME("MOUNTAINS"), MG = NAME("VOLCANOES"), H = NAME("HILLS");
   const own = ctx.emptyOwned(); own.mixes.beach = true; own.bots.hot = true;
   ok("13a well: empty + Forest = Forest", ctx.wellDrop(0, F, own) === F);
   ok("13b well: Sea + Desert (recipe) = Beach, either order", ctx.wellDrop(S, D, own) === B && ctx.wellDrop(D, S, own) === B);
@@ -326,7 +326,7 @@ const baseSpec = { n: 3, shapes: ["circle"], sizeMin: 100, sizeMax: 100, tier2: 
   ok("13d well: ERASE empties it", ctx.wellDrop(B, 0, own) === 0);
   ok("13e bot in well: Forest + Hot = Jungle; no recipe -> 0; empty -> 0", ctx.wellBot(F, "hot", own) === J && ctx.wellBot(D, "hot", own) === 0 && ctx.wellBot(0, "hot", own) === 0 && ctx.wellBot(F, "chill", own) === 0);
   const o2 = ctx.emptyOwned(); o2.bots.high = true; o2.bots.hot = true;
-  ok("13f tier-3 chain in a well: Hills + High = Mountains, + Hot = Magma", ctx.wellBot(ctx.wellBot(H, "high", o2), "hot", o2) === MG);
+  ok("13f tier-3 chain in a well: Hills + High = Mountains, + Hot = Volcanoes", ctx.wellBot(ctx.wellBot(H, "high", o2), "hot", o2) === MG);
   const r = ctx.createPaintRound(cfg, { ...baseSpec }, rng(3)); const m = Math.floor(r.grid.G / 2);
   ok("13g a well's tier-2 terrain paints directly", ctx.paintSpray(r, m, m, 3, J).length > 0 && r.grid.cells[m * r.grid.G + m] === J);
   // galaxies
@@ -527,6 +527,17 @@ const baseSpec = { n: 3, shapes: ["circle"], sizeMin: 100, sizeMax: 100, tier2: 
   let dunesOffered = 0; const meta = ctx.newMeta();
   for (let seed = 0; seed < 3000; seed++) { const run = ctx.newRun(meta, cfg, rng(seed)); run.comps = ["recipes", "bot:low", "bot:chill"]; run.level = 12; ctx.catchUpGalaxies(run, cfg, rng(seed + 1)); if (run.owned.mixes.dunes) dunesOffered++; }
   ok("20f the recipes twist can hand out Dunes (needs Beach in the same draw)", dunesOffered > 0, dunesOffered);
+}
+{ // v1.9.2: terrain cast (js/sprites.js): every terrain has 2+ characters; each tier-3 terrain has exactly 1 exclusive and 1+ shared
+  vm.runInContext(fs.readFileSync(new URL("./js/sprites.js", import.meta.url), "utf8"), ctx);
+  const C = ctx.CAST, BY = ctx.CAST_BY_T, T3 = ctx.TERRAINS.filter((t) => t.tier === 3).map((t) => t.id);
+  ok("21a 37 characters, each with a head, body and legs", C.length === 37 && C.every((c) => c.head && c.body && c.legs && c.terrains.length >= 1));
+  ok("21b every character's terrains are real terrain names", C.every((c) => c.terrains.every((n) => ctx.TERRAINS.some((t) => t.name === n))));
+  ok("21c every terrain 1-29 has at least 2 characters", ctx.TERRAINS.slice(1).every((t) => (BY[t.id] || []).length >= 2), ctx.TERRAINS.slice(1).filter((t) => (BY[t.id] || []).length < 2).map((t) => t.name));
+  const excl = (i) => C[i].terrains.length === 1;
+  ok("21d each tier-3 terrain: exactly 1 exclusive, at least 1 shared; exclusives appear nowhere else", T3.every((id) => BY[id].filter(excl).length === 1 && BY[id].some((i) => !excl(i))));
+  ok("21e castFor is stable per customer and stays inside the terrain's characters", [1, 16, 28, 29].every((t) => { const a = ctx.castFor(t, "Dr. Linda Park"); return a === ctx.castFor(t, "Dr. Linda Park") && BY[t].some((i) => C[i] === a); }));
+  ok("21f MAGMA is now VOLCANOES", ctx.TERRAINS[16].name === "VOLCANOES");
 }
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
