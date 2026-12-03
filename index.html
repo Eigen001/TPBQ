@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="TPBQ">
-<meta name="tpbq-build" content="1.9.3">
+<meta name="tpbq-build" content="2.0">
 <meta http-equiv="Cache-Control" content="no-cache">
 <title>TPBQ - Tiny Planets Built Quick</title>
 <style>
@@ -403,6 +403,76 @@ body.poster #totals .big .reel.sreel.spinning{filter:blur(.5px)}
 .rtip{background:#17383f;color:#f4e6c8;font:700 10.5px ui-monospace,Menlo,monospace;border-radius:8px;padding:6px 8px;margin:2px 0 6px;position:relative;animation:rtip .15s ease-out}
 .rtip:before{content:"";position:absolute;left:14px;top:-5px;border:5px solid transparent;border-top:0;border-bottom-color:#17383f}
 @keyframes rtip{from{opacity:0;transform:translateY(-4px)}}
+
+/* v2.0: big erase, moons, picky seams and tags, rainbow, HQ station, tooltips, pop-ups, gift shop */
+#hand.grid .tile.bigerase{grid-column:span 2}
+#seam{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;animation:blink .8s steps(2) infinite}
+.moon{position:absolute;z-index:2;pointer-events:none}
+.moon canvas{display:block}
+.mcard{position:absolute;z-index:3;pointer-events:none;background:#f4e6c8;color:#17383f;border-radius:10px;padding:3px 7px 4px;box-shadow:3px 3px 0 #e2622b;font-size:11px;min-width:84px}
+.mcard b{display:block;font-size:9px;letter-spacing:2px;opacity:.7}
+.mcard .ml{display:flex;align-items:center;gap:4px;line-height:1.25}.mcard .chip{width:10px;height:10px;border:0;display:inline-block}
+.mcard .mn{flex:1;font-size:10px}.mcard .mp{color:#d9471f;font-size:14px}
+body:not(.poster) .mcard{background:var(--panel);color:#e6ecff;border:1.5px solid var(--cy)}
+#mid.lowbots #bot_hot{top:auto;bottom:6px;left:56px}#mid.lowbots #bot_chill{top:auto;bottom:6px;right:56px}
+.oline .pk{order:2;display:inline-flex;align-items:center;gap:2px;font-size:.34em;line-height:1;flex:none}
+.oline .pk.no{background:#d9471f;color:#f4e6c8;border-radius:5px;padding:2px 4px;letter-spacing:.5px}
+.oline .pk.no .chip{width:1.1em;height:1.1em;border:0}
+.oline .pk.fence svg{width:1.9em;height:1.4em;display:block}
+.tbub .pk{font-size:.5em}
+#rainbowBtn{background:linear-gradient(90deg,#e2622b,#f2b33d,#cede96,#46beba,#b89bd8)!important}
+#rainbowBtn.on{outline:3px solid #fff}
+#brush.rainbow #brushCan{border-color:#fff!important}
+.msub{display:flex;align-items:center;gap:7px;margin-top:6px;padding:5px 7px;border-radius:10px;background:rgba(23,56,63,.1);border:1.5px dashed rgba(23,56,63,.35)}
+.msub canvas{flex:none;border-radius:50%}
+.msub .mt{flex:1;min-width:0;font:700 10px ui-monospace,Menlo,monospace;line-height:1.35}
+.msub .mt b{font-family:inherit;letter-spacing:1px}
+.msub .mg{flex:none;width:26px;height:26px;border-radius:50%;background:#17383f;color:#f2b33d;display:flex;align-items:center;justify-content:center;font-size:15px}
+#pageTitle .ticon svg.tlogo{width:30px;height:30px;vertical-align:-8px;margin-right:8px}
+.stwrap{position:relative;margin:-12px -12px 0;padding:8px 0 4px;background:#17383f;overflow:hidden}
+.stwrap canvas.sky{position:absolute;inset:0;width:100%;height:100%}
+.stimg{position:relative;display:block;margin:0 auto;image-rendering:pixelated;image-rendering:crisp-edges;touch-action:manipulation}
+.sttip{position:absolute;z-index:5;background:#f4e6c8;color:#17383f;border-radius:12px;padding:7px 10px;box-shadow:4px 4px 0 #e2622b;max-width:220px;pointer-events:none;animation:rtip .15s ease-out}
+.sttip b{display:block;font-size:14px;letter-spacing:1px}.sttip small{display:block;font:700 11px ui-monospace,Menlo,monospace;line-height:1.4;margin-top:2px}
+.sttip:after{content:"";position:absolute;left:var(--ax,30px);bottom:-9px;border:9px solid transparent;border-bottom:0;border-top-color:#f4e6c8}
+.sttip.below:after{bottom:auto;top:-9px;border-top:0;border-bottom:9px solid #f4e6c8}
+.runend{background:#e2622b;color:#f4e6c8;border-radius:16px;padding:10px 12px;margin:10px 0 4px;box-shadow:4px 4px 0 rgba(0,0,0,.45)}
+.runend b{display:block;font-size:17px;letter-spacing:1px}.runend span{font:700 11px ui-monospace,Menlo,monospace;line-height:1.5}
+.lvl{display:flex;align-items:center;gap:8px;margin:10px 0 4px}
+.lvl .lv{font-size:13px;letter-spacing:2px;color:#f2b33d;white-space:nowrap}
+.bar{flex:1;height:14px;border-radius:7px;background:#102a30;border:2px solid #f4e6c8;overflow:hidden}.bar i{display:block;height:100%;background:#f2b33d}
+.lvlnote{font:700 11px ui-monospace,Menlo,monospace;color:#f4e6c8;opacity:.9;text-align:center;margin-bottom:6px;line-height:1.5}
+.dept{display:flex;align-items:center;gap:8px;margin:18px 0 8px;font-size:15px;letter-spacing:2px;color:#f4e6c8}
+.dept small{font:700 10px ui-monospace,Menlo,monospace;letter-spacing:0;opacity:.8;display:block;line-height:1.4}
+.dept .tagr{background:#e2622b;color:#f4e6c8;border-radius:8px;padding:2px 8px;font-size:11px;letter-spacing:1px;flex:none}
+.dept .tagc{background:#b89bd8;color:#2a1f4a;border-radius:8px;padding:2px 8px;font-size:11px;letter-spacing:1px;flex:none}
+.rd{display:flex;gap:10px;align-items:center;background:#f4e6c8;color:#17383f;border-radius:14px;padding:9px 10px;margin-bottom:8px;box-shadow:4px 4px 0 #e2622b}
+.rd .it{flex:1;min-width:0}.rd .it b{display:block;font-size:15px}.rd .it small{display:block;color:#17383f;font:700 11px ui-monospace,Menlo,monospace}
+#pageBody .rd button{flex:none;font-size:13px;padding:7px 9px;color:#f4e6c8;background:#e2622b;border-color:#e2622b;border-radius:12px}
+.rd.own{opacity:.65}#pageBody .rd.own button{background:#17383f;border-color:#17383f}
+.gift{display:flex;gap:10px;align-items:center;background:#2a1f4a;color:#f4e6c8;border:2px dashed #b89bd8;border-radius:14px;padding:9px 10px;margin-bottom:8px}
+.gift .it{flex:1;min-width:0}.gift .it b{display:block;font-size:15px;color:#e9dcff}.gift .it small{display:block;color:#d8c8f0;font:700 11px ui-monospace,Menlo,monospace}
+.gift .tagp{flex:none;background:#b89bd8!important;color:#2a1f4a!important;border:0!important;font-size:13px;padding:7px 9px 7px 15px;clip-path:polygon(9px 0,100% 0,100% 100%,9px 100%,0 50%);border-radius:0 10px 10px 0!important;box-shadow:none!important}
+.gift .gi{flex:none;width:46px;height:46px;border-radius:12px;background:#17383f;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:2px;padding:5px}
+.gift .gi svg{width:30px;height:30px}
+.sw{width:15px;height:15px;border-radius:4px;border:2px solid #f4e6c8;padding:0}
+.unl{display:flex;align-items:center;gap:8px;padding:6px 10px;margin-bottom:4px;border-radius:10px;font-size:13px;border:1.5px solid rgba(244,230,200,.25)}
+.unl.next{background:#f2b33d;color:#17383f;border-color:#f2b33d}.unl.lock{opacity:.5}.unl.done{background:rgba(244,230,200,.1)}
+.unl i{font-style:normal;margin-left:auto;font:700 10px ui-monospace,Menlo,monospace;text-align:right}
+.unl .ln{width:24px;height:24px;border-radius:50%;background:#17383f;color:#f4e6c8;display:flex;align-items:center;justify-content:center;font-size:12px;flex:none}
+.ovl{text-align:center;color:#f4e6c8;padding-bottom:20px}
+.ovl .kick{font-size:12px;letter-spacing:3px;opacity:.85;margin-top:6px}
+.ovl .huge{font-size:58px;line-height:1;color:#f2b33d;text-shadow:5px 5px 0 #d9471f;margin:4px 0 6px}
+.ovl .burst{position:relative;margin:8px auto 10px;width:100%;max-width:340px;height:220px;border-radius:20px;background:#17383f;overflow:hidden;box-shadow:5px 5px 0 #e2622b}
+.ovl .burst > canvas{position:absolute;inset:0;width:100%;height:100%}
+.ovl .burst #bimg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:max-content;line-height:0}
+.ovl .newtag{display:inline-block;background:#e2622b;color:#f4e6c8;border-radius:10px;padding:3px 12px;font-size:13px;letter-spacing:2px;margin:4px 0 8px}
+.ovl .slcard{text-align:left}.ovl .stext p{margin-bottom:6px}
+.pop2{background:#2a1f4a;border:3px solid #b89bd8;border-radius:18px;padding:14px;color:#f4e6c8;margin-top:6px}
+.pop2 b{font-size:18px;letter-spacing:1px;color:#e9dcff}.pop2 .note{color:#d8c8f0}
+.swrow{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin:10px 0}.swrow.big .sw{width:40px;height:40px;border-radius:10px}
+.swrow .sw.sel{outline:3px solid #f2b33d;outline-offset:2px}
+.swprev{display:flex;justify-content:center;padding:8px;border-radius:12px;background:#17383f;margin:8px 0}
 </style>
 </head>
 <body class="poster">
@@ -442,11 +512,11 @@ body.poster #totals .big .reel.sreel.spinning{filter:blur(.5px)}
   </div>
   <div id="mid">
     <div id="hud"><span id="hudL"></span><span id="hudR"></span></div>
-    <div id="planetWrap"><canvas id="planet"></canvas><canvas id="fog"></canvas></div>
+    <div id="planetWrap"><canvas id="planet"></canvas><canvas id="seam"></canvas><canvas id="fog"></canvas></div>
     <div id="brush"><span>BRUSH</span><canvas id="brushCan"></canvas><div id="brushBot"></div><b id="brushName"></b></div>
     <button class="bot" id="bot_hot"></button><button class="bot" id="bot_chill"></button>
     <button class="bot" id="bot_low"></button><button class="bot" id="bot_high"></button>
-    <div id="tools"><button id="peekBtn">PEEK</button><button id="undoBtn">UNDO</button><button id="freezeBtn">FREEZE</button><button id="bucketBtn">BUCKET</button></div>
+    <div id="tools"><button id="peekBtn">PEEK</button><button id="undoBtn">UNDO</button><button id="freezeBtn">FREEZE</button><button id="bucketBtn">BUCKET</button><button id="rainbowBtn">RAINBOW</button></div>
     <div id="dials"><button id="dUp" aria-label="bigger brush">&#9650;</button><span id="dialPct">22%</span><button id="dDn" aria-label="smaller brush">&#9660;</button></div>
     <div id="shapes"><button id="sh_circle" aria-label="circle brush"><i class="shc"></i></button><button id="sh_square" aria-label="square brush"><i class="shs"></i></button><button id="sh_triangle" aria-label="triangle brush"><i class="sht"></i></button></div>
     <canvas id="fly"></canvas>
@@ -487,10 +557,11 @@ body.poster #totals .big .reel.sreel.spinning{filter:blur(.5px)}
 
 <canvas id="ghost"></canvas>
 
-<script src="js/logic.js?v=1.9.3"></script>
-<script src="js/audio.js?v=1.9.3"></script>
-<script src="js/sprites.js?v=1.9.3"></script>
-<script src="js/art.js?v=1.9.3"></script>
-<script src="js/ui.js?v=1.9.3"></script>
+<script src="js/logic.js?v=2.0"></script>
+<script src="js/audio.js?v=2.0"></script>
+<script src="js/sprites.js?v=2.0"></script>
+<script src="js/art.js?v=2.0"></script>
+<script src="js/station.js?v=2.0"></script>
+<script src="js/ui.js?v=2.0"></script>
 </body>
 </html>
