@@ -1,5 +1,5 @@
 "use strict";
-var VERSION = "v1.9.3 build 2026-12-01 (Run Stars, solar systems, Zorgle, receipt)";
+var VERSION = "v2.0 build 2026-12-03 (company levels, HQ station, picky customers, moons)";
 
 /* ================= PURE LOGIC (no DOM) - tested by logic.test.mjs ================= */
 // THE one tunable object. Everything here is live-editable in the settings panel.
@@ -51,12 +51,21 @@ var CONFIG_DEFAULTS = {
   dialMinPct: 10, dialMaxPct: 30, dialStepPct: 2, undoCount: 3, freezeSec: 6, tipSec: 10, tipCredits: 2,
   // ----- HQ (Stock prices) -----
   hqSlots: 10, hqReroll: 6, hqHeadStart: 6, hqBigBrush: 5, hqSuns: 3, hqHats: 3,
+  hqSlots5: 25, hqSigning: 15, hqCShield: 30, hqBulk: 12, hqBossBonus: 20, hqStaffIntern: 35,
+  hqPlat: 8, hqMetal: 8, hqOutline: 6, hqBackdrop: 10, hqWardrobe: 6, hqEotm: 4, hqParking: 5, hqBigSign: 4,
+  signingMC: 10, bulkRerollOff: 2, bossBonusStars: 2,
+  // ----- v2.0: company levels (notoriety = every Run Star ever earned) -----
+  levelBase: 150, levelStep: 50, maxLevel: 10,
+  pickyChance: 0.5, moonChance: 0.5, twoMoonChance: 0.3, moonSizeRange: [15, 40], moonBrushPct: 33, moonBonusPct: 50,
+  priceRainbow: 20, rainbowSec: 5,
+  pulseAmpPct: 5, pulseSec: 1.5, slipperySpeed: 0.33, orbitDegPerSec: 40,
   // ----- arcade -----
   arcadeCount: 3,                   // 3 | 4 | 5 | 0 = random per order
   randomShapes: false,
   arcadeTier2: false,
   arcadeTier2Unlocked: true,        // later gate: reach Galaxy 2 in story
   arcadeDialSize: false, arcadeDialShape: false,
+  arcadeLake: true, arcadePlains: true, arcadePicky: false, arcadeMoons: false,
   // ----- boss modifiers -----
   modHidden: true, hiddenShowSec: 5,
   modShrink: true, shrinkToPct: 50,
@@ -68,7 +77,8 @@ var CONFIG_DEFAULTS = {
   modFickle: true, fickleShiftMin: 5, fickleShiftMax: 10, fickleOrderSec: 15,
   modFog: true, fogRadiusMul: 2, fogFadeSec: 1.5,
   modLocked: true, lockedCount: 2, lockedEverySec: 10,
-  modSix: true
+  modSix: true,
+  modPulse: true, modSlippery: true, modOrbit: true
 };
 function T(id, name, color, tier) { return { id: id, name: name, color: color, tier: tier }; }
 var TERRAINS = [
@@ -83,8 +93,11 @@ var TERRAINS = [
   T(20, "SAVANNA", [198, 172, 84], 2), T(21, "BEACH", [244, 220, 160], 2), T(22, "ESTUARY", [60, 146, 196], 2),
   T(23, "MESA", [190, 92, 58], 3), T(24, "SHRUBLAND", [160, 150, 84], 3),
   T(25, "HOT SPRING", [168, 220, 208], 2), T(26, "PLATEAU", [184, 168, 136], 2), T(27, "SUMMIT", [122, 134, 150], 3),
-  T(28, "DUNES", [184, 155, 216], 3), T(29, "ICE CAVE", [59, 53, 128], 3) // v1.9
+  T(28, "DUNES", [184, 155, 216], 3), T(29, "ICE CAVE", [59, 53, 128], 3), // v1.9
+  T(30, "RAINBOW", [236, 120, 200], 0) // v2.0: store paint, counts as whatever the order is shortest on
 ];
+var RAINBOW = 30;
+var BASES = [1, 2, 3, 4, 5, 6], STARTER_BASES = [1, 2, 3, 6]; // v2.0: Lake (4) and Plains (5) are company unlocks
 var GRADES = ["S", "A", "B", "C", "D", "F"];
 var ANY = -1; // retired; kept so old helpers stay harmless
 
@@ -103,21 +116,24 @@ function sousPick(owned, rng) { // sous-chef: a makeable tier-2 terrain (any mak
   var l = makeableList(owned), t2 = l.filter(function (id) { return TERRAINS[id].tier === 2; }); if (t2.length) l = t2;
   return l.length ? l[randInt(rng, 0, l.length - 1)] : 0;
 }
-function emptyOwned() { return { bots: {}, mixes: {} }; }
-function allOwned() { var o = emptyOwned(); BOTS.forEach(function (b) { o.bots[b] = true; }); MIXES.forEach(function (m) { o.mixes[m.id] = true; }); return o; }
+function emptyOwned(bases) { var o = { bots: {}, mixes: {} }; if (bases) o.bases = bases.slice(); return o; }
+function allOwned(bases) { var o = emptyOwned(bases); BOTS.forEach(function (b) { o.bots[b] = true; }); MIXES.forEach(function (m) { o.mixes[m.id] = true; }); return o; }
+function hasWell(owned) { return !!owned && (Object.keys(owned.bots).some(function (b) { return owned.bots[b]; }) || Object.keys(owned.mixes).some(function (m) { return owned.mixes[m]; })); }
 function recipeFor(id) { // how a terrain is made: { bot, from } or { mix, a, b }; null for base terrains
   var b, k, i;
   for (b = 0; b < BOTS.length; b++) for (k in BOT_RECIPES[BOTS[b]]) if (BOT_RECIPES[BOTS[b]][k] === id) return { bot: BOTS[b], from: +k };
   for (i = 0; i < MIXES.length; i++) if (MIXES[i].out === id) return { mix: MIXES[i].id, a: MIXES[i].a, b: MIXES[i].b };
   return null;
 }
+function baseOk(id, owned) { return !owned || !owned.bases || owned.bases.indexOf(id) >= 0; }
 function makeable(id, owned) {
-  if (id >= 1 && id <= 6) return true;
+  if (id >= 1 && id <= 6) return baseOk(id, owned);
   var rc = recipeFor(id); if (!rc || !owned) return false;
   if (rc.bot) return !!owned.bots[rc.bot] && makeable(rc.from, owned);
   return !!owned.mixes[rc.mix] && makeable(rc.a, owned) && makeable(rc.b, owned);
 }
-function makeableList(owned) { var o = []; for (var id = 7; id < TERRAINS.length; id++) if (makeable(id, owned)) o.push(id); return o; }
+function makeableList(owned) { var o = []; for (var id = 7; id < TERRAINS.length; id++) if (id !== RAINBOW && makeable(id, owned)) o.push(id); return o; }
+function basesOf(owned) { return owned && owned.bases ? owned.bases.slice() : BASES.slice(); }
 function botOut(bot, cur, owned) { return owned && owned.bots[bot] ? (BOT_RECIPES[bot][cur] || 0) : 0; }
 function mixOut(cur, id, owned) {
   if (!owned) return 0;
@@ -284,17 +300,33 @@ function countGrid(grid) {
   return c;
 }
 // leftover unpainted slivers on a finished planet take the colour of their neighbours (picture only; scoring ignores them)
-function fillBlanks(cells, grid) {
-  var G = grid.G, changed = true, guard = 0;
+function fillBlanks(cells, grid, pk, order) {
+  var G = grid.G, changed = true, guard = 0, safe = pk && order ? safeTerrain(order, pk) : 0;
   while (changed && guard++ < 64) {
     changed = false; var prev = new Uint8Array(cells);
     for (var i = 0; i < cells.length; i++) {
       if (!grid.inside[i] || prev[i] !== 0) continue;
       var x = i % G, v = (x > 0 && prev[i - 1]) || (x < G - 1 && prev[i + 1]) || (i >= G && prev[i - G]) || (i + G < cells.length && prev[i + G]) || 0;
+      if (v && pk && !pickySafeAt(cells, grid, i, v, pk)) v = safe || v;
       if (v) { cells[i] = v; changed = true; }
     }
   }
   return cells;
+}
+/* ----- v2.0 picky customers: one terrain (pk.t) may not share an edge with two others (pk.no). Corners are fine. ----- */
+function nbrs(i, G, n) { var x = i % G, o = []; if (x > 0) o.push(i - 1); if (x < G - 1) o.push(i + 1); if (i >= G) o.push(i - G); if (i + G < n) o.push(i + G); return o; }
+function clash(a, b, pk) { return (a === pk.t && pk.no.indexOf(b) >= 0) || (b === pk.t && pk.no.indexOf(a) >= 0); }
+function pickySafeAt(cells, grid, i, v, pk) { var ns = nbrs(i, grid.G, cells.length); for (var k = 0; k < ns.length; k++) if (grid.inside[ns[k]] && cells[ns[k]] && clash(v, cells[ns[k]], pk)) return false; return true; }
+function safeTerrain(order, pk) { for (var k = 0; k < order.slots.length; k++) { var t = order.slots[k].terrain; if (t !== pk.t && pk.no.indexOf(t) < 0) return t; } return 0; }
+function pickyContacts(cells, grid, pk) { // [i, j] square pairs that break the rule (each pair once)
+  var out = []; if (!pk) return out;
+  var G = grid.G;
+  for (var i = 0; i < cells.length; i++) {
+    if (!grid.inside[i] || cells[i] !== pk.t) continue;
+    var ns = nbrs(i, G, cells.length);
+    for (var k = 0; k < ns.length; k++) if (grid.inside[ns[k]] && pk.no.indexOf(cells[ns[k]]) >= 0) out.push([i, ns[k]]);
+  }
+  return out;
 }
 
 function gradeIndexForSum(S, cfg) {
@@ -305,25 +337,31 @@ function payFor(base, gi, cfg) { return Math.ceil(base * cfg.payPct[gi] / 100 - 
 function scorePlanet(order, counts, total, cfg) {
   var rows = [], S = 0;
   total = total - counts[0]; // percentages are of the painted area
-  order.slots.forEach(function (s) {
-    var actual = pctOf(counts[s.terrain], total), err = Math.abs(actual - s.pct);
+  var cnt = order.slots.map(function (s) { return counts[s.terrain]; }), rb = counts[RAINBOW] || 0;
+  while (rb-- > 0) { // rainbow squares go, one at a time, to whichever ordered terrain is furthest under its target
+    var bi = 0, bd = -Infinity;
+    for (var q = 0; q < cnt.length; q++) { var d = order.slots[q].pct / 100 * total - cnt[q]; if (d > bd) { bd = d; bi = q; } }
+    cnt[bi]++;
+  }
+  order.slots.forEach(function (s, si) {
+    var actual = pctOf(cnt[si], total), err = Math.abs(actual - s.pct);
     S += err; rows.push({ terrain: s.terrain, target: s.pct, actual: actual, err: err });
   });
   var gi = gradeIndexForSum(S, cfg);
   return { rows: rows, S: S, gi: gi, grade: GRADES[gi], basePay: order.basePay, paid: payFor(order.basePay, gi, cfg) };
 }
-function overallGrade(gis, cfg) {
+function overallGrade(gis, cfg) { // gis: grade indexes, or { gi, w } for weighted entries (a moon counts half a planet)
   if (!gis.length) return null;
-  var sum = 0; gis.forEach(function (g) { sum += 5 - g; });
-  var gi = 5 - roundHalfUp(sum / gis.length);
+  var sum = 0, wt = 0; gis.forEach(function (g) { var w = typeof g === "object" ? g.w : 1, v = typeof g === "object" ? g.gi : g; sum += w * (5 - v); wt += w; });
+  var gi = 5 - roundHalfUp(sum / wt);
   return { gi: gi, grade: GRADES[gi], bonus: cfg.bonusMC[gi] };
 }
 
 var SHAPES_SIMPLE = ["circle", "square", "rectangle", "oval", "diamond", "pentagon", "hexagon", "octagon", "triangle", "semicircle"];
 var SHAPE_SETS = { // story complications (circle is always in the mix)
-  basic: ["square", "rectangle", "oval", "triangle", "pentagon", "hexagon", "octagon", "semicircle", "donut", "kite"],
+  basic: ["square", "rectangle", "triangle", "oval", "pentagon", "kite", "semicircle", "teardrop", "cloud"], // v2.0: the starting set
   suits: ["heart", "club", "spade", "diamond"],
-  long: ["cross", "crescent", "star", "teardrop", "cloud"]
+  sharp: ["crescent", "cross", "donut", "hexagon", "octagon", "star"]
 };
 function systemName(rng) {
   var q = rng();
@@ -339,16 +377,25 @@ function pickWeighted(cand, featured, w, rng) {
   for (i = 0; i < cand.length; i++) { r -= ws[i]; if (r < 0) return cand[i]; }
   return cand[cand.length - 1];
 }
+function pickBases(pool, n, featured, w, rng) { var c = pool.slice(), out = []; while (out.length < n && c.length) { var t = pickWeighted(c, featured, w, rng); out.push(t); c.splice(c.indexOf(t), 1); } return out; }
 function generateOrder(spec, cfg, rng) {
-  var six = !!spec.six, n = six ? 6 : spec.n ? spec.n : randInt(rng, 3, 5), ids = shuffle([1, 2, 3, 4, 5, 6], rng).slice(0, n), i;
+  var bases = basesOf(spec.owned), six = !!spec.six, n = six ? bases.length : spec.n ? spec.n : randInt(rng, 3, 5), i;
+  var feat = spec.featured || [], fw = Math.max(1, cfg.featuredWeight);
+  var ids = pickBases(bases, Math.min(n, bases.length), feat, fw, rng);
   var mk = spec.tier2 && !six ? makeableList(spec.owned) : [];
+  while (ids.length < n) { // not enough base terrains unlocked yet: tier-2 terrains fill the gap
+    var c0 = mk.filter(function (t) { return ids.indexOf(t) < 0; });
+    if (!c0.length) break;
+    ids.push(pickWeighted(c0, feat, fw, rng));
+  }
+  n = ids.length;
   if (mk.length) for (i = 0; i < n; i++) if (rng() < cfg.tier2SlotChance) {
     var cand = mk.filter(function (t) { return ids.indexOf(t) < 0; });
-    if (cand.length) ids[i] = pickWeighted(cand, spec.featured, Math.max(1, cfg.featuredWeight), rng);
+    if (cand.length) ids[i] = pickWeighted(cand, feat, fw, rng);
   }
   var pcts = splitPcts(n, cfg.minTargetPct, cfg.maxTargetPct, rng), slots = [], big = ids[0], bigPct = -1;
   for (i = 0; i < n; i++) { slots.push({ terrain: ids[i], pct: pcts[i] }); if (pcts[i] > bigPct) { bigPct = pcts[i]; big = ids[i]; } }
-  var pr = cfg.payRanges[Math.min(cfg.payRanges.length - 1, n - 3)], shapes = spec.shapes && spec.shapes.length ? spec.shapes : ["circle"];
+  var pr = cfg.payRanges[Math.min(cfg.payRanges.length - 1, Math.max(0, n - 3))], shapes = spec.shapes && spec.shapes.length ? spec.shapes : ["circle"];
   var basePay = randInt(rng, pr[0], pr[1]), mult = tier2Mult(tier2Count(slots), spec.multBoost, cfg);
   var o = {
     n: n, slots: slots, basePay: basePay, mult: mult, bonus: Math.ceil(basePay * mult / 100 - 1e-9) - basePay, tint: big,
@@ -357,7 +404,21 @@ function generateOrder(spec, cfg, rng) {
     size: randInt(rng, spec.sizeMin || 100, spec.sizeMax || 100) / 100
   };
   o.name = alienName(rng); o.planet = planetName(rng);
+  if (spec.picky && n >= 4 && rng() < (spec.pickyChance === undefined ? cfg.pickyChance : spec.pickyChance)) {
+    var pi = shuffle(slots.map(function (s, k) { return k; }), rng);
+    o.picky = { t: slots[pi[0]].terrain, no: [slots[pi[1]].terrain, slots[pi[2]].terrain] };
+  }
+  if (spec.moons && rng() < (spec.moonChance === undefined ? cfg.moonChance : spec.moonChance)) {
+    var nm = rng() < cfg.twoMoonChance ? 2 : 1; o.moons = [];
+    for (var k = 0; k < nm; k++) o.moons.push(moonOrder(bases, mk, shapes, cfg, rng));
+  }
   return o;
+}
+function moonOrder(bases, mk, shapes, cfg, rng) { // a moon wants 2 terrains, has its own shape and is 15-40% of the planet
+  var ids = shuffle(bases.slice(), rng).slice(0, 2);
+  for (var i = 0; i < 2; i++) if (mk.length && rng() < cfg.tier2SlotChance) { var c = mk.filter(function (t) { return ids.indexOf(t) < 0; }); if (c.length) ids[i] = c[randInt(rng, 0, c.length - 1)]; }
+  var p = splitPcts(2, cfg.minTargetPct, cfg.maxTargetPct, rng);
+  return { slots: [{ terrain: ids[0], pct: p[0] }, { terrain: ids[1], pct: p[1] }], basePay: 0, shape: shapes[randInt(rng, 0, shapes.length - 1)], size: randInt(rng, cfg.moonSizeRange[0], cfg.moonSizeRange[1]) / 100 };
 }
 
 /* ----- auto-finish: fill the blanks with the terrains that best close the gaps to the order ----- */
@@ -390,26 +451,40 @@ function autoFill(grid, order) {
     i = blanks[k]; if (cells[i]) continue;
     for (var key in alloc) if (alloc[key] > 0) { cells[i] = +key; alloc[key]--; break; }
   }
-  return fillBlanks(cells, grid); // leftovers (every gap closed) take a neighbour's terrain
+  if (order.picky) { // never let the auto-finish break a picky rule: a filled square that clashes takes the order's "safe" terrain instead
+    var safe = safeTerrain(order, order.picky);
+    for (k = 0; k < blanks.length; k++) { i = blanks[k]; if (cells[i] && !pickySafeAt(cells, grid, i, cells[i], order.picky)) cells[i] = safe; }
+  }
+  return fillBlanks(cells, grid, order.picky, order); // leftovers (every gap closed) take a neighbour's terrain
 }
 
 /* ----- boss modifiers ----- */
-var MODS = ["hidden", "shrink", "meteors", "spin", "mirror", "rush", "vip", "fickle", "fog", "locked", "six"];
+var MODS = ["hidden", "shrink", "meteors", "spin", "mirror", "rush", "vip", "fickle", "fog", "locked", "six", "pulse", "slippery", "orbit"];
 var MOD_INFO = {
   hidden: ["HIDDEN ORDER", "Percentages vanish after a few seconds"], shrink: ["SHRINKING BRUSH", "Your brush shrinks all round"],
   meteors: ["METEORS", "Chunks of your planet get blasted blank"], spin: ["SPINNING PLANET", "The planet rotates while you paint"],
   mirror: ["MIRROR BRUSH", "Every dab is mirrored left-right"], rush: ["RUSH", "A much shorter clock"],
   vip: ["VIP CLIENTS", "Below grade B earns nothing"], fickle: ["FICKLE CLIENT", "Targets change mid-order"],
   fog: ["FOG", "You only see near your finger"], locked: ["LOCKED PALETTE", "Two terrains are locked at a time"],
-  six: ["SIX TERRAINS", "Every order wants all six base terrains"]
+  six: ["EVERY TERRAIN", "Every order wants every base terrain you have"],
+  pulse: ["PULSING BRUSH", "Your brush keeps growing and shrinking"], slippery: ["SLIPPERY PLANET", "The planet slides around while you paint"],
+  orbit: ["ORBITING MOONS", "The moons won't sit still"]
 };
 function modKey(m) { return "mod" + m.charAt(0).toUpperCase() + m.slice(1); }
 function enabledMods(cfg) { return MODS.filter(function (m) { return cfg[modKey(m)]; }); }
-function pickBossMods(cfg, rng) { // one per galaxy boss; the last boss gets two different ones
-  var pool = enabledMods(cfg), out = [], g;
-  for (g = 0; g < GALAXIES; g++) out.push([]);
-  if (!pool.length) return out;
-  for (g = 0; g < GALAXIES; g++) { var p = shuffle(pool.slice(), rng); out[g] = p.slice(0, g === GALAXIES - 1 ? 2 : 1); }
+// one per galaxy boss; the last boss gets two different ones. opt.moonsFrom = first galaxy with moons (orbiting moons rerolls before that),
+// opt.bases = unlocked base terrains (locked palette needs 5). Slippery and spinning never land on the same boss.
+function pickBossMods(cfg, rng, opt) {
+  opt = opt || {}; var moonsFrom = opt.moonsFrom === undefined ? Infinity : opt.moonsFrom, nb = opt.bases === undefined ? 6 : opt.bases;
+  var all = enabledMods(cfg), out = [], g;
+  for (g = 0; g < GALAXIES; g++) {
+    var pool = all.filter(function (m) { return (m !== "orbit" || g >= moonsFrom) && (m !== "locked" || nb >= 5); }), p = shuffle(pool.slice(), rng), pickd = [];
+    for (var k = 0; k < p.length && pickd.length < (g === GALAXIES - 1 ? 2 : 1); k++) {
+      if (pickd.length && ((pickd[0] === "spin" && p[k] === "slippery") || (pickd[0] === "slippery" && p[k] === "spin"))) continue;
+      pickd.push(p[k]);
+    }
+    out.push(pickd);
+  }
   return out;
 }
 function fickleShift(order, cfg, rng) { // two targets trade 5-10 points; still sums to 100, nothing below 1
@@ -421,9 +496,9 @@ function fickleShift(order, cfg, rng) { // two targets trade 5-10 points; still 
   order.slots[a].pct += d; order.slots[b].pct -= d;
   return true;
 }
-function pickLocked(order, cfg, rng) { // never lock a base terrain the current order needs
-  var need = {}; order.slots.forEach(function (s) { baseInputs(s.terrain, need); });
-  var cand = [1, 2, 3, 4, 5, 6].filter(function (t) { return !need[t]; });
+function pickLocked(order, cfg, rng, bases) { // never lock a base terrain the current order (or its moons) needs
+  var need = {}; order.slots.forEach(function (s) { baseInputs(s.terrain, need); }); (order.moons || []).forEach(function (m) { m.slots.forEach(function (s) { baseInputs(s.terrain, need); }); });
+  var cand = (bases || BASES).filter(function (t) { return !need[t]; });
   return shuffle(cand, rng).slice(0, Math.max(0, cfg.lockedCount | 0));
 }
 
@@ -442,7 +517,10 @@ function armOrder(r) {
   r.grid = gridFor(r.queue[0], r.cfg); r.blank = r.grid.total; r.planetStart = r.elapsed; r.bucketUsed = false; r.planetNo = (r.planetNo || 0) + 1;
   r.fickleAt = r.mod.fickle ? r.elapsed + (0.3 + 0.3 * r.rng()) * r.cfg.fickleOrderSec : Infinity;
   if (r.intern) internPaint(r);
-  if (r.mod.locked) { r.locked = pickLocked(r.queue[0], r.cfg, r.rng); r.lockNext = r.elapsed + r.cfg.lockedEverySec; }
+  if (r.mod.locked) { r.locked = pickLocked(r.queue[0], r.cfg, r.rng, basesOf(r.owned)); r.lockNext = r.elapsed + r.cfg.lockedEverySec; }
+  var o = r.queue[0]; // v2.0: moons are separate little grids painted alongside the planet
+  r.moons = (o.moons || []).map(function (m) { var g = makeGrid(Math.max(6, Math.round(r.grid.G * m.size)), m.shape); return { order: m, grid: g, blank: g.total }; });
+  r.pickyBlocked = false;
 }
 function createPaintRound(cfg, spec, rng) {
   var mod = {}; (spec.mods || []).forEach(function (m) { mod[m] = true; });
@@ -450,7 +528,7 @@ function createPaintRound(cfg, spec, rng) {
   var r = {
     cfg: cfg, spec: spec, rng: rng, owned: spec.owned || emptyOwned(), mod: mod,
     timeLeft: secs, seconds: secs, elapsed: 0, planetStart: 0, over: false, endReason: null,
-    queue: [generateOrder(spec, cfg, rng), generateOrder(spec, cfg, rng)], results: [], skipped: 0, points: 0,
+    queue: [generateOrder(spec, cfg, rng), generateOrder(spec, cfg, rng)], results: [], skipped: 0, points: 0, moons: [],
     brushMul: spec.brushMul || 1, autoFinish: !!spec.autoFinish, steady: !!spec.steady,
     events: [], locked: [], meteor: null, meteorNext: cfg.meteorEverySec, freeSkips: spec.freeSkips || 0,
     basePct: spec.brushPct || cfg.brushRadiusPct, shape: spec.brushShape || "circle",
@@ -459,9 +537,13 @@ function createPaintRound(cfg, spec, rng) {
   armOrder(r);
   return r;
 }
+function pulsePct(r) { return r.mod.pulse ? r.cfg.pulseAmpPct * Math.sin(2 * Math.PI * r.elapsed / r.cfg.pulseSec) : 0; } // pulsing brush boss: +-5 points
 function brushRad(r) { // in grid squares; relative to the MAX planet, so small planets need fewer dabs
   var k = r.mod.shrink ? 1 - (1 - r.cfg.shrinkToPct / 100) * Math.min(1, r.elapsed / r.seconds) : 1;
-  return (r.cfg.GRID / 2) * r.basePct / 100 * r.brushMul * k;
+  return (r.cfg.GRID / 2) * Math.max(1, r.basePct + pulsePct(r)) / 100 * r.brushMul * k;
+}
+function moonBrushRad(r, m) { // on a moon the brush radius is a third of the moon's radius (and pulses along with the main brush)
+  return (m.grid.G / 2) * r.cfg.moonBrushPct / 100 * (1 + pulsePct(r) / Math.max(1, r.basePct));
 }
 function advanceOrder(r) { r.queue.shift(); r.queue.push(generateOrder(r.spec, r.cfg, r.rng)); r.meteor = null; armOrder(r); }
 function meteorStrike(r, m) {
@@ -490,7 +572,7 @@ function roundTick(r, dt) {
     }
     if (r.meteor && r.elapsed >= r.meteor.at) { meteorStrike(r, r.meteor); r.meteor = null; r.meteorNext = r.elapsed + r.cfg.meteorEverySec; r.events.push("meteor"); }
   }
-  if (r.mod.locked && r.elapsed >= r.lockNext) { r.locked = pickLocked(r.queue[0], r.cfg, r.rng); r.lockNext = r.elapsed + r.cfg.lockedEverySec; r.events.push("locked"); }
+  if (r.mod.locked && r.elapsed >= r.lockNext) { r.locked = pickLocked(r.queue[0], r.cfg, r.rng, basesOf(r.owned)); r.lockNext = r.elapsed + r.cfg.lockedEverySec; r.events.push("locked"); }
 }
 function roundSkip(r) {
   if (r.over || !r.cfg.skipEnabled) return false;
@@ -501,11 +583,11 @@ function roundSkip(r) {
 }
 // One dab at (cx,cy), radius rad, in grid squares. Every square the brush touches at all changes whole.
 // opt.bot = transform brush (only cells with an owned recipe change); opt.mix = MIX on (only cells that combine with id change).
-function paintSpray(r, cx, cy, rad, id, opt) {
-  var changed = [], bot = opt && opt.bot, mix = opt && opt.mix && id > 0;
+function paintSpray(r, cx, cy, rad, id, opt) { // opt.body = a moon ({ grid, blank }); the planet otherwise
+  var changed = [], bot = opt && opt.bot, mix = opt && opt.mix && id > 0, B = (opt && opt.body) || r;
   if (r.over || !(rad > 0)) return changed;
   if (!bot && r.locked.indexOf(id) >= 0) return changed;
-  var g = r.grid, G = g.G, cells = g.cells, r2 = rad * rad;
+  var g = B.grid, G = g.G, cells = g.cells, r2 = rad * rad;
   var x0 = Math.max(0, Math.floor(cx - rad)), x1 = Math.min(G - 1, Math.floor(cx + rad));
   var y0 = Math.max(0, Math.floor(cy - rad)), y1 = Math.min(G - 1, Math.floor(cy + rad));
   for (var y = y0; y <= y1; y++) for (var x = x0; x <= x1; x++) {
@@ -514,7 +596,7 @@ function paintSpray(r, cx, cy, rad, id, opt) {
     if ((bot || mix) && !nid) continue;
     if (nid === cur) continue;
     if (!brushHits(r.shape, cx, cy, rad, r2, x, y)) continue;
-    if (cur === 0) r.blank--; else if (nid === 0) r.blank++;
+    if (cur === 0) B.blank--; else if (nid === 0) B.blank++;
     cells[i] = nid; changed.push(i);
   }
   return changed;
@@ -535,14 +617,14 @@ function brushHits(shape, cx, cy, rad, r2, x, y) {
   return (nx - cx) * (nx - cx) + (ny - cy) * (ny - cy) <= r2;
 }
 // fill bucket: the connected area of the same terrain (blank or painted) around square i becomes id. Once per planet.
-function bucketFill(r, i, id) {
-  var g = r.grid, G = g.G, cells = g.cells, changed = [];
+function bucketFill(r, i, id, body) {
+  var B = body || r, g = B.grid, G = g.G, cells = g.cells, changed = [];
   if (r.over || r.bucketUsed || i < 0 || i >= cells.length || !g.inside[i] || r.locked.indexOf(id) >= 0) return changed;
   var from = cells[i]; if (from === id) return changed;
   var stack = [i], seen = new Uint8Array(cells.length); seen[i] = 1;
   while (stack.length) {
     var k = stack.pop(), x = k % G, nb = [x > 0 ? k - 1 : -1, x < G - 1 ? k + 1 : -1, k - G, k + G];
-    if (from === 0) r.blank--; else if (id === 0) r.blank++;
+    if (from === 0) B.blank--; else if (id === 0) B.blank++;
     cells[k] = id; changed.push(k);
     for (var q = 0; q < 4; q++) { var n = nb[q]; if (n >= 0 && n < cells.length && !seen[n] && g.inside[n] && cells[n] === from) { seen[n] = 1; stack.push(n); } }
   }
@@ -550,29 +632,44 @@ function bucketFill(r, i, id) {
   return changed;
 }
 // undo: put back a snapshot taken at the start of the last stroke (same planet only)
-function snapGrid(r) { return { planet: r.planetNo, cells: new Uint8Array(r.grid.cells), blank: r.blank, bucket: r.bucketUsed }; }
+function snapGrid(r) { return { planet: r.planetNo, cells: new Uint8Array(r.grid.cells), blank: r.blank, bucket: r.bucketUsed, moons: (r.moons || []).map(function (m) { return { cells: new Uint8Array(m.grid.cells), blank: m.blank }; }) }; }
 function roundUndo(r, snap) {
   if (r.over || r.undoLeft <= 0 || !snap || snap.planet !== r.planetNo) return false;
-  r.grid.cells.set(snap.cells); r.blank = snap.blank; r.bucketUsed = snap.bucket; r.undoLeft--; return true;
+  r.grid.cells.set(snap.cells); r.blank = snap.blank; r.bucketUsed = snap.bucket; r.undoLeft--;
+  (snap.moons || []).forEach(function (m, k) { if (r.moons[k]) { r.moons[k].grid.cells.set(m.cells); r.moons[k].blank = m.blank; } });
+  return true;
 }
 function roundFreeze(r) { if (r.over || r.freezeLeft <= 0) return false; r.freezeLeft--; r.frozen = r.cfg.freezeSec; return true; }
+function bodyDone(B, pct) { return B.blank <= Math.max(0, Math.floor(B.grid.total * (100 - pct) / 100)); }
+function finishBody(r, B, order) { // score one body (planet or moon); auto-finish fills its last squares for the best score
+  var f, cells;
+  if (r.autoFinish) { cells = autoFill(B.grid, order); f = scorePlanet(order, countGrid({ cells: cells, inside: B.grid.inside }), B.grid.total, r.cfg); }
+  else { f = scorePlanet(order, countGrid(B.grid), B.grid.total, r.cfg); cells = fillBlanks(new Uint8Array(B.grid.cells), B.grid, order.picky, order); }
+  f.cells = cells; f.grid = B.grid; return f;
+}
+function blendGrade(gi, moonGis) { // the planet counts fully, each moon counts half
+  if (!moonGis.length) return gi;
+  var s = 5 - gi, w = 1; moonGis.forEach(function (m) { s += 0.5 * (5 - m); w += 0.5; });
+  return 5 - roundHalfUp(s / w);
+}
 function paintFinishIfDone(r) {
   if (r.over) return null;
-  var cfg = r.cfg, pct = r.autoFinish ? cfg.autoFinishPct : cfg.paintFinishPct;
-  if (r.blank > Math.max(0, Math.floor(r.grid.total * (100 - pct) / 100))) return null;
-  var order = r.queue[0], f, cells;
-  if (r.autoFinish) {
-    cells = autoFill(r.grid, order);
-    f = scorePlanet(order, countGrid({ cells: cells, inside: r.grid.inside }), r.grid.total, cfg);
-  } else {
-    f = scorePlanet(order, countGrid(r.grid), r.grid.total, cfg);
-    cells = fillBlanks(new Uint8Array(r.grid.cells), r.grid);
+  var cfg = r.cfg, pct = r.autoFinish ? cfg.autoFinishPct : cfg.paintFinishPct, order = r.queue[0];
+  if (!bodyDone(r, pct) || !r.moons.every(function (m) { return bodyDone(m, pct); })) return null; // the planet ships only when every moon is done too
+  if (order.picky && pickyContacts(r.grid.cells, r.grid, order.picky).length) { // a broken picky rule holds the planet back until it's fixed
+    if (!r.pickyBlocked) { r.pickyBlocked = true; r.events.push("pickyBlock"); }
+    return null;
   }
-  f.order = order; f.cells = cells; f.grid = r.grid; f.seconds = r.elapsed - r.planetStart;
-  // the tier-2 bonus is part of the order's pay, so it scales with the grade like the base pay does
-  var withBonus = payFor(order.basePay + (order.bonus || 0), f.gi, cfg);
-  f.points = cfg.pointsByGrade[f.gi]; f.t2 = withBonus - f.paid; f.paid = withBonus; f.steady = r.steady && f.gi <= 2 ? 1 : 0;
-  if (r.mod.vip && f.gi > 2) { f.paid = 0; f.points = 0; f.t2 = 0; f.vip = true; }
+  var f = finishBody(r, r, order);
+  f.order = order; f.seconds = r.elapsed - r.planetStart;
+  f.moons = r.moons.map(function (m) { var mf = finishBody(r, m, m.order); mf.order = m.order; mf.good = mf.gi <= 3; return mf; });
+  var good = f.moons.filter(function (m) { return m.good; }).length; // each moon graded C or better adds +0.5x
+  f.multEff = order.mult + cfg.moonBonusPct * good;
+  // the tier-2 / moon bonus is part of the order's pay, so it scales with the grade like the base pay does
+  var withBonus = payFor(Math.ceil(order.basePay * f.multEff / 100 - 1e-9), f.gi, cfg);
+  f.blendGi = blendGrade(f.gi, f.moons.map(function (m) { return m.gi; }));
+  f.points = cfg.pointsByGrade[f.blendGi]; f.t2 = withBonus - f.paid; f.paid = withBonus; f.steady = r.steady && f.gi <= 2 ? 1 : 0;
+  if (r.mod.vip && f.blendGi > 2) { f.paid = 0; f.points = 0; f.t2 = 0; f.vip = true; }
   f.tip = r.tip && f.seconds < cfg.tipSec && f.gi <= 2 && !f.vip ? cfg.tipCredits : 0;
   f.loyalty = r.loyalty && (r.results.length + 1) % r.cfg.loyaltyEvery === 0 && !f.vip ? f.paid : 0;
   r.points += f.points; r.results.push(f); advanceOrder(r);
@@ -580,9 +677,13 @@ function paintFinishIfDone(r) {
 }
 function summarizeRound(r) {
   var pay = 0, secs = 0, gis = [], t2 = 0, steady = 0, points = 0, tips = 0, loyal = 0, cushion = 0, worst = -1;
-  r.results.forEach(function (p, i) { pay += p.paid; secs += p.seconds; gis.push(p.gi); t2 += p.t2; steady += p.steady; points += p.points; tips += p.tip || 0; loyal += p.loyalty || 0; if (worst < 0 || p.gi > r.results[worst].gi) worst = i; });
+  function bg(p) { return p.blendGi === undefined ? p.gi : p.blendGi; }
+  r.results.forEach(function (p, i) {
+    pay += p.paid; secs += p.seconds; gis.push({ gi: p.gi, w: 1 }); (p.moons || []).forEach(function (m) { gis.push({ gi: m.gi, w: 0.5 }); });
+    t2 += p.t2; steady += p.steady; points += p.points; tips += p.tip || 0; loyal += p.loyalty || 0; if (worst < 0 || bg(p) > bg(r.results[worst])) worst = i;
+  });
   if (r.cushion && worst >= 0) { // grade cushion: the worst planet's points count one grade higher
-    var w = r.results[worst], up = Math.max(0, w.gi - 1);
+    var w = r.results[worst], up = Math.max(0, bg(w) - 1);
     cushion = (w.vip && up > 2) ? 0 : r.cfg.pointsByGrade[up] - w.points;
   }
   var og = overallGrade(gis, r.cfg), bonus = og ? og.bonus : 0;
@@ -595,14 +696,16 @@ function summarizeRound(r) {
 
 /* ----- story run: 4 galaxies x (3 levels + boss). Galaxy 1 is always the same; galaxies 2-4 each draw one complication ----- */
 var GALAXIES = 4, LPG = 4, LEVELS = GALAXIES * LPG;
-var COMPLICATIONS = ["bot:hot", "bot:chill", "bot:low", "bot:high", "shapes:basic", "shapes:suits", "shapes:long", "recipes"]; // exactly ONE per galaxy
+var COMPLICATIONS = ["bot:hot", "bot:chill", "bot:low", "bot:high", "shapes:basic", "shapes:suits", "shapes:sharp", "recipes", "picky", "moons"]; // exactly ONE per galaxy, drawn from what the company has unlocked
 var RECIPES_PER_DRAW = 2;
 var COMP_INFO = {
   "bot:hot": ["HOTBOT ONLINE", "Heats the terrain in a well"], "bot:chill": ["CHILLBOT ONLINE", "Freezes the terrain in a well"],
   "bot:low": ["LOWBOT ONLINE", "Sinks the terrain in a well"], "bot:high": ["HIGHBOT ONLINE", "Raises the terrain in a well"],
-  "shapes:basic": ["ODD-SHAPED PLANETS", "Squares, triangles, donuts and other polygons join the circles"],
+  "shapes:basic": ["ODD-SHAPED PLANETS", "Squares, triangles, ovals, kites and clouds join the circles"],
   "shapes:suits": ["CARD-SUIT PLANETS", "Hearts, clubs, spades and diamonds join the line-up"],
-  "shapes:long": ["STRETCHED PLANETS", "Crosses, moons, stars, teardrops and clouds"],
+  "shapes:sharp": ["SHARP PLANETS", "Crosses, crescents, donuts, stars and other spiky ones"],
+  "picky": ["PICKY CUSTOMERS", "Some customers won't let one terrain touch two others"],
+  "moons": ["MOONS", "Some planets come with a moon or two that need painting too"],
   "recipes": ["NEW RECIPES", "Two new terrains you can mix in your well"],
   "size": ["PLANETS COME IN SIZES", "Planets range from small to full size. Your brush stays the same, so small ones fill fast"]
 };
@@ -613,21 +716,59 @@ var GALAXY_NAMES = {
   "bot:high": ["The Summit Spiral", "Peak Reach", "The Altitude Belt", "The Lofty Expanse", "Ridge Cluster", "The Top Shelf Nebula", "Spire Sector", "The Nosebleed Drift", "Plateau Spur"],
   "shapes:basic": ["The Geometry Sector", "Polygon Reach", "The Angular Belt", "The Protractor Nebula", "Hexagon Drift", "The Right Angle Spur", "Vertex Cluster", "The Ruler's Expanse", "Isosceles Quadrant"],
   "shapes:suits": ["The Casino Cluster", "High Stakes Expanse", "The Full House Nebula", "The Royal Flush", "Blackjack Drift", "The Poker Face Sector", "Wildcard Spur", "The House Edge", "Ace High Reach"],
-  "shapes:long": ["The Contortion Nebula", "Stretch Reach", "The Noodle Expanse", "The Taffy Belt", "Elastic Drift", "The Long Way Round", "Spaghetti Spur", "The Bendy Sector", "Yoga Cluster"],
+  "shapes:sharp": ["The Pointy Nebula", "Spike Reach", "The Elbow Cluster", "The Cactus Belt", "Splinter Drift", "The Sharp End", "Thumbtack Spur", "The Jagged Sector", "Hedgehog Cluster"],
+  "picky": ["The Complaints Nebula", "Fussy Reach", "The Nitpick Cluster", "The Particular Expanse", "Grievance Drift", "The Fine Print Sector", "Manager Spur"],
+  "moons": ["The Satellite Spiral", "Moonlight Reach", "The Lunar Cluster", "Tidal Drift", "The Crater Belt", "Orbit Quadrant", "The Tag-Along Nebula"],
   "recipes": ["The Kitchen Nebula", "Blender Reach", "The Fusion Cluster", "Smoothie Drift", "The Mixing Bowl", "Alloy Spur", "The Cocktail Sector", "Hybrid Expanse", "The Recipe Belt"],
   "size": ["The Scale Drift", "Variable Reach", "The One-Size-Fits-Some Cluster"]
 };
 var HOME_GALAXY = "The Home Spiral";
-function newMeta() { return { stock: 0, hq: {}, best: 0, runs: 0, arcadeTier2Unlocked: false, seen: {}, bestArc: {} }; }
+function newMeta() { return { stock: 0, hq: {}, best: 0, runs: 0, arcadeTier2Unlocked: false, seen: {}, bestArc: {}, notoriety: 0, pendingTwists: [], pendingBases: [], cos: {} }; }
+/* ----- v2.0 company levels. Every Run Star ever earned is notoriety. Level L -> L+1 costs levelBase + (L-1) x levelStep stars. ----- */
+var UNLOCKS = ["base:4", "bot:hot", "shapes:suits", "base:5", "bot:low", "shapes:sharp", "bot:high", "picky", "moons"]; // unlocked at levels 2-10
+function levelCost(L, cfg) { return cfg.levelBase + (L - 1) * cfg.levelStep; }
+function levelProgress(n, cfg) { var L = 1, cum = 0; while (L < cfg.maxLevel && n >= cum + levelCost(L, cfg)) { cum += levelCost(L, cfg); L++; } return { level: L, into: n - cum, need: L < cfg.maxLevel ? levelCost(L, cfg) : 0, start: cum }; }
+function levelFor(n, cfg) { return levelProgress(n, cfg).level; }
+function starsForLevel(L, cfg) { var c = 0; for (var k = 1; k < L; k++) c += levelCost(k, cfg); return c; }
+function unlocksFor(level) {
+  var u = { bases: STARTER_BASES.slice(), bots: { chill: true }, shapes: { basic: true }, picky: false, moons: false };
+  UNLOCKS.slice(0, Math.max(0, level - 1)).forEach(function (k) {
+    if (k.indexOf("base:") === 0) u.bases.push(+k.slice(5)); else if (k.indexOf("bot:") === 0) u.bots[k.slice(4)] = true; else if (k.indexOf("shapes:") === 0) u.shapes[k.slice(7)] = true; else u[k] = true;
+  });
+  u.bases.sort(); return u;
+}
+function twistPool(u) {
+  var p = []; BOTS.forEach(function (b) { if (u.bots[b]) p.push("bot:" + b); });
+  ["basic", "suits", "sharp"].forEach(function (k) { if (u.shapes[k]) p.push("shapes:" + k); });
+  p.push("recipes"); if (u.picky) p.push("picky"); if (u.moons) p.push("moons"); return p;
+}
+function stationTiers(level) { return 1 + [2, 4, 6, 9].filter(function (n) { return level >= n; }).length; } // HQ tiers: 2nd at level 2, 3rd at 4, 4th at 6, 5th at 9
+function addNotoriety(meta, stars, cfg) { // returns the levels reached, each with what it unlocked; queues the next run's guaranteed twist / featured terrain
+  var before = levelFor(meta.notoriety, cfg); meta.notoriety += Math.max(0, stars);
+  var after = levelFor(meta.notoriety, cfg), ups = [];
+  for (var L = before + 1; L <= after; L++) {
+    var k = UNLOCKS[L - 2]; ups.push({ level: L, unlock: k });
+    if (k.indexOf("base:") === 0) meta.pendingBases.push(+k.slice(5)); else meta.pendingTwists.push(k);
+  }
+  return ups;
+}
 function levelInfo(level) { return { g: Math.floor(level / LPG), l: level % LPG, boss: level % LPG === LPG - 1 }; }
 function quotaFor(level, cfg) { var li = levelInfo(level); return cfg["quotasG" + (li.g + 1)][li.l]; }
 function newRun(meta, cfg, rng) {
-  return { v: 2, level: 0, wallet: 0, points: 0, owned: emptyOwned(),
-    items: newItems(), brushPct: cfg.brushRadiusPct, brushShape: "circle",
-    comps: shuffle(COMPLICATIONS.slice(), rng).slice(0, GALAXIES - 1), bossMods: pickBossMods(cfg, rng),
+  var unl = unlocksFor(levelFor(meta.notoriety || 0, cfg)), pool = twistPool(unl), hq = meta.hq || {};
+  var forced = (meta.pendingTwists || []).filter(function (t, i, a) { return pool.indexOf(t) >= 0 && a.indexOf(t) === i; }); // a fresh unlock is guaranteed in the next run
+  var comps = shuffle(forced.slice(0, GALAXIES - 1).concat(shuffle(pool.filter(function (t) { return forced.indexOf(t) < 0; }), rng)).slice(0, GALAXIES - 1), rng);
+  var boost = (meta.pendingBases || []).filter(function (b) { return unl.bases.indexOf(b) >= 0; });
+  meta.pendingTwists = []; meta.pendingBases = [];
+  var mi = comps.indexOf("moons"), items = newItems();
+  if (hq.cshield) items.shield = 1; if (hq.staffIntern) items.intern = true;
+  return { v: 3, level: 0, wallet: hq.signing ? cfg.signingMC : 0, points: 0, owned: emptyOwned(unl.bases), unl: unl, boostBases: boost,
+    perks: { bossBonus: !!hq.bossBonus, bulk: !!hq.bulk },
+    items: items, brushPct: cfg.brushRadiusPct, brushShape: "circle",
+    comps: comps, bossMods: pickBossMods(cfg, rng, { moonsFrom: mi >= 0 ? mi + 1 : Infinity, bases: unl.bases.length }),
     galaxies: [], featured: [], force: null, over: false, won: false, credits: 0 };
 }
-function newItems() { return { brush: 0, time: 0, peek: false, auto: false, steady: false, skips: false, boost: false, shield: 0,
+function newItems() { return { brush: 0, time: 0, peek: false, auto: false, steady: false, skips: false, boost: false, shield: 0, rainbow: 0,
   dialSize: false, dialShape: false, undo: false, freeze: false, bucket: false, cushion: false, tip: false, loyalty: false, intern: false, sous: false }; }
 function normalizeRun(run, cfg) { // older saves: add missing item slots and brush settings
   var d = newItems(); for (var k in d) if (!(k in run.items)) run.items[k] = d[k];
@@ -652,6 +793,7 @@ function enterGalaxy(run, g, cfg, rng) {
   }
   var after = makeableList(run.owned);
   run.featured = after.filter(function (t) { return before.indexOf(t) < 0; });
+  if (g === 0) run.featured = (run.boostBases || []).slice(); // a newly unlocked terrain is ordered more often all run (kept in boostBases)
   var names = comp ? GALAXY_NAMES[comp] : null;
   var q = rng(), gname = !names ? HOME_GALAXY : q < 0.13 ? pick(REAL_SYSTEMS, rng) : q < 0.25 ? pick(DEADPAN_SYSTEMS, rng) : pick(names, rng);
   var info = { g: g, name: gname, comp: comp, mixes: mixes, newTerrains: run.featured.slice(),
@@ -674,6 +816,8 @@ function levelMods(run, level) {
   if (run.force && level === run.level && m.indexOf(run.force) < 0) m.push(run.force);
   return m;
 }
+function runPicky(run, g) { return runComps(run, g).indexOf("picky") >= 0; }
+function runMoons(run, g) { return runComps(run, g).indexOf("moons") >= 0; }
 function storyShapes(comps) {
   var s = ["circle"];
   comps.forEach(function (c) { if (c.indexOf("shapes:") === 0) s = s.concat(SHAPE_SETS[c.slice(7)]); });
@@ -684,31 +828,40 @@ function levelSpec(run, meta, cfg) {
   var secs = (mods.indexOf("rush") >= 0 ? cfg.rushSeconds : cfg.roundSeconds) + run.items.time * cfg.timeStackSec + (meta.hq.headStart ? 10 : 0);
   return {
     n: cfg.galaxyTerrains[g], six: mods.indexOf("six") >= 0, shapes: storyShapes(comps), sizeMin: cfg.sizeVarRange[0], sizeMax: cfg.sizeVarRange[1],
-    tier2: true, owned: run.owned, featured: run.featured || [], multBoost: !!run.items.boost, seconds: secs, mods: mods, quota: quotaFor(run.level, cfg),
-    brushMul: Math.pow(cfg.brushStackMul, it.brush) * (meta.hq.bigBrush ? 1.15 : 1), wells: 1,
+    tier2: true, owned: run.owned, featured: (run.featured || []).concat(run.boostBases || []), multBoost: !!run.items.boost, seconds: secs, mods: mods, quota: quotaFor(run.level, cfg),
+    brushMul: Math.pow(cfg.brushStackMul, it.brush) * (meta.hq.bigBrush ? 1.15 : 1), wells: hasWell(run.owned) ? 1 : 0,
+    picky: runPicky(run, g), moons: runMoons(run, g), rainbow: it.rainbow === 1,
     freeSkips: it.skips ? cfg.freeSkipCount : 0,
     dialSize: !!it.dialSize, dialShape: !!it.dialShape, brushPct: it.dialSize ? clampDial(run.brushPct, cfg) : cfg.brushRadiusPct, brushShape: it.dialShape ? run.brushShape : "circle",
     undo: !!it.undo, freeze: !!it.freeze, bucket: !!it.bucket, cushion: !!it.cushion, tip: !!it.tip, loyalty: !!it.loyalty, intern: !!it.intern, sous: !!it.sous,
     autoFinish: run.items.auto, steady: run.items.steady, peek: run.items.peek, story: true, g: g, l: li.l, boss: li.boss
   };
 }
-function arcadeSpec(cfg, unlocked, meta) {
-  var t2 = !!cfg.arcadeTier2 && !!unlocked;
+function arcadeBases(cfg) { return STARTER_BASES.concat(cfg.arcadeLake ? [4] : [], cfg.arcadePlains ? [5] : []).sort(); }
+function arcadeSpec(cfg, unlocked, meta) { // v2.0: everything is open in Arcade (testing), with toggles for Lake, Plains, picky customers and moons
+  var t2 = !!cfg.arcadeTier2 && !!unlocked, bases = arcadeBases(cfg);
   return { n: cfg.arcadeCount | 0, shapes: cfg.randomShapes ? SHAPE_NAMES : ["circle"], sizeMin: cfg.sizeVarRange[0], sizeMax: cfg.sizeVarRange[1],
-    tier2: t2, owned: t2 ? allOwned() : emptyOwned(), seconds: cfg.roundSeconds, mods: [], brushMul: 1, wells: 1, story: false,
+    tier2: t2, owned: t2 ? allOwned(bases) : emptyOwned(bases), seconds: cfg.roundSeconds, mods: [], brushMul: 1, wells: t2 ? 1 : 0, story: false,
+    picky: !!cfg.arcadePicky && cfg.arcadeCount !== 3, moons: !!cfg.arcadeMoons,
     dialSize: !!cfg.arcadeDialSize, dialShape: !!cfg.arcadeDialShape, brushPct: cfg.brushRadiusPct, brushShape: "circle" };
 }
-function practiceSpec() { return { n: 3, shapes: ["circle"], sizeMin: 80, sizeMax: 80, tier2: false, owned: emptyOwned(), seconds: 599, mods: [], brushMul: 1, wells: 1, story: false, practice: true }; }
+function practiceSpec() { return { n: 3, shapes: ["circle"], sizeMin: 80, sizeMax: 80, tier2: false, owned: emptyOwned(STARTER_BASES), seconds: 599, mods: [], brushMul: 1, wells: 0, story: false, practice: true }; }
 function finishLevel(run, sum, cfg) { // apply a finished level to the run
   var li = levelInfo(run.level), quota = quotaFor(run.level, cfg), passed = sum.points >= quota, shielded = false;
   if (!passed && run.items.shield === 1 && quota - sum.points <= cfg.shieldMargin) { passed = true; shielded = true; run.items.shield = 2; }
   run.points += sum.points; run.wallet = Math.max(0, run.wallet + sum.total); run.credits += sum.total; run.force = null;
+  var bonusStars = passed && li.boss && run.perks && run.perks.bossBonus ? cfg.bossBonusStars : 0; // HQ Boss Bonus
+  run.points += bonusStars;
   if (!passed) run.over = true;
   else { run.level++; if (run.level >= LEVELS) { run.over = true; run.won = true; } }
-  return { passed: passed, quota: quota, shielded: shielded, newGalaxy: passed && !run.over && run.level % LPG === 0 };
+  return { passed: passed, quota: quota, shielded: shielded, bonusStars: bonusStars, newGalaxy: passed && !run.over && run.level % LPG === 0 };
 }
 function stockFor(points, cfg) { return Math.floor(points / cfg.stockPerPoints); }
-function endRun(run, meta, cfg) { var s = stockFor(run.points, cfg); meta.stock += s; meta.runs++; if (run.points > meta.best) meta.best = run.points; return s; }
+function endRun(run, meta, cfg) { // banks Stock and notoriety; run.levelUps lists any company levels reached
+  var s = stockFor(run.points, cfg); meta.stock += s; meta.runs++; if (run.points > meta.best) meta.best = run.points;
+  if (meta.notoriety === undefined) { meta.notoriety = 0; meta.pendingTwists = []; meta.pendingBases = []; }
+  run.levelUps = addNotoriety(meta, run.points, cfg); return s;
+}
 function arcadeBest(meta, key, total) { var prev = meta.bestArc[key]; if (prev === undefined || total > prev) { meta.bestArc[key] = total; return true; } return false; }
 
 /* ----- store (credits). Bots and recipes are no longer sold: galaxies hand them out ----- */
@@ -731,15 +884,18 @@ function storeItems(cfg) {
     { id: "loyalty", name: "LOYALTY CARD", desc: "Every " + cfg.loyaltyEvery + "th planet you ship in a solar system pays double credits", price: cfg.priceLoyalty },
     { id: "intern", name: "INTERN", desc: "Every planet starts with about " + cfg.internPct + "% already painted with a terrain it needs", price: cfg.priceIntern },
     { id: "sous", name: "SOUS-CHEF", desc: "Your well starts each solar system holding a tier-2 terrain you can make", price: cfg.priceSous },
-    { id: "tip", name: "SPEED TIP", desc: "+" + cfg.tipCredits + " credits for a planet shipped in under " + cfg.tipSec + " s graded B or better", price: cfg.priceTip }
+    { id: "tip", name: "SPEED TIP", desc: "+" + cfg.tipCredits + " credits for a planet shipped in under " + cfg.tipSec + " s graded B or better", price: cfg.priceTip },
+    { id: "rainbow", name: "RAINBOW PAINT", desc: "Use it once this run: for " + cfg.rainbowSec + " seconds your brush paints rainbow, which counts as whatever the order is shortest on", price: cfg.priceRainbow }
   ];
 }
 function itemEligible(run, id, cfg, meta) {
   if (id === "brush") return run.items.brush < cfg.maxBrushStacks;
+  if (id === "rainbow") return !run.items.rainbow; // one per run
+  if ((id === "sous" || id === "boost") && !hasWell(run.owned)) return false; // well items wait until there is a well
   if (id === "time") return run.items.time < cfg.maxTimeStacks;
   return id in run.items && !run.items[id];
 }
-function storeSlotCount(meta, cfg) { return meta.hq.slots4 ? 4 : Math.max(1, cfg.storeSlots | 0); }
+function storeSlotCount(meta, cfg) { return meta.hq.slots5 && meta.hq.slots4 ? 5 : meta.hq.slots4 ? 4 : Math.max(1, cfg.storeSlots | 0); }
 function storeOffers(run, meta, cfg, rng, exclude) { // exclude: current offers; used only while other eligible items can fill the shelf
   var pool = storeItems(cfg).filter(function (it) { return itemEligible(run, it.id, cfg, meta); }).map(function (it) { return it.id; });
   var fresh = exclude ? pool.filter(function (id) { return exclude.indexOf(id) < 0; }) : pool, n = storeSlotCount(meta, cfg);
@@ -747,38 +903,52 @@ function storeOffers(run, meta, cfg, rng, exclude) { // exclude: current offers;
   if (out.length < n) out = out.concat(shuffle(pool.filter(function (id) { return out.indexOf(id) < 0; }), rng).slice(0, n - out.length));
   return out;
 }
-function rerollCost(count, cfg) { return cfg.rerollBase + cfg.rerollStep * count; } // count = paid rerolls already done this visit
+function rerollCost(count, cfg, run) { return Math.max(1, cfg.rerollBase + cfg.rerollStep * count - (run && run.perks && run.perks.bulk ? cfg.bulkRerollOff : 0)); } // count = paid rerolls already done this visit
 function canReroll(run, offers, count, cfg, meta) { // needs credits and at least one eligible item not already on the shelf
   var pool = storeItems(cfg).filter(function (it) { return itemEligible(run, it.id, cfg, meta) && offers.indexOf(it.id) < 0; });
-  return pool.length > 0 && run.wallet >= rerollCost(count, cfg);
+  return pool.length > 0 && run.wallet >= rerollCost(count, cfg, run);
 }
 function buyReroll(run, offers, count, cfg, meta, rng) { // returns the new offers, or null if not allowed
   if (!canReroll(run, offers, count, cfg, meta)) return null;
-  run.wallet -= rerollCost(count, cfg);
+  run.wallet -= rerollCost(count, cfg, run);
   return storeOffers(run, meta, cfg, rng, offers);
 }
 function buyItem(run, id, cfg, meta) {
   var it = storeItems(cfg).filter(function (x) { return x.id === id; })[0];
   if (!it || !itemEligible(run, id, cfg, meta) || run.wallet < it.price) return false;
   run.wallet -= it.price;
-  if (id === "brush" || id === "time") run.items[id]++; else if (id === "shield") run.items.shield = 1; else run.items[id] = true;
+  if (id === "brush" || id === "time") run.items[id]++; else if (id === "shield" || id === "rainbow") run.items[id] = 1; else run.items[id] = true;
   return true;
 }
 
-/* ----- HQ (Stock, permanent) ----- */
+/* ----- HQ (Stock, permanent). kind "rd" changes how you play; kind "gift" is looks only. Each one adds something to the station. ----- */
 function hqItems(cfg) {
   return [
-    { id: "slots4", name: "4 STORE SLOTS", desc: "The store shows 4 items", price: cfg.hqSlots },
-    { id: "reroll", name: "FREE STORE REROLL", desc: "One free reroll per store visit", price: cfg.hqReroll },
-    { id: "headStart", name: "HEAD START", desc: "+10 s in every solar system", price: cfg.hqHeadStart },
-    { id: "bigBrush", name: "BIGGER STARTING BRUSH", desc: "Brush x1.15", price: cfg.hqBigBrush },
-    { id: "suns", name: "SUN STYLES", desc: "Cosmetic: rings, spots and pulsing suns", price: cfg.hqSuns },
-    { id: "hats", name: "ALIEN HATS", desc: "Cosmetic: customers wear hats", price: cfg.hqHats }
+    { id: "slots4", kind: "rd", name: "4 STORE SLOTS", desc: "Zorgle puts out four items instead of three.", price: cfg.hqSlots, bld: "MARKET STALL" },
+    { id: "reroll", kind: "rd", name: "FREE STORE REROLL", desc: "Your first reroll at every Bazaar visit is on the house.", price: cfg.hqReroll, bld: "BIG DICE" },
+    { id: "headStart", kind: "rd", name: "HEAD START", desc: "You get 10 extra seconds in every solar system.", price: cfg.hqHeadStart, bld: "CLOCK TOWER" },
+    { id: "bigBrush", kind: "rd", name: "BIGGER STARTING BRUSH", desc: "Your brush starts 15% bigger.", price: cfg.hqBigBrush, bld: "BRUSH STATUE" },
+    { id: "slots5", kind: "rd", name: "5 STORE SLOTS", desc: "Zorgle puts out five items. You need the 4-slot upgrade first.", price: cfg.hqSlots5, req: "slots4", bld: "SECOND STALL" },
+    { id: "signing", kind: "rd", name: "SIGNING BONUS", desc: "Every run starts with " + cfg.signingMC + " MC already in your wallet.", price: cfg.hqSigning, bld: "THE VAULT" },
+    { id: "cshield", kind: "rd", name: "COMPANY SHIELD", desc: "You get a free Star Shield at the start of every run.", price: cfg.hqCShield, bld: "SHIELD DOME" },
+    { id: "bulk", kind: "rd", name: "BULK REROLLS", desc: "Paid rerolls at the Bazaar cost " + cfg.bulkRerollOff + " MC less.", price: cfg.hqBulk, bld: "LITTLE DICE" },
+    { id: "bossBonus", kind: "rd", name: "BOSS BONUS", desc: "Every Anomalous Quadrant you clear pays " + cfg.bossBonusStars + " extra stars.", price: cfg.hqBossBonus, bld: "TROPHY" },
+    { id: "staffIntern", kind: "rd", name: "STAFF INTERN", desc: "The Intern joins every run from the start.", price: cfg.hqStaffIntern, bld: "INTERN DORM" },
+    { id: "plat", kind: "gift", name: "PLATFORM PAINT JOB", desc: "Pick a new colour for the station's deck.", price: cfg.hqPlat, swatch: "plat" },
+    { id: "metal", kind: "gift", name: "METAL PAINT JOB", desc: "Paint every building something other than grey.", price: cfg.hqMetal, swatch: "metal" },
+    { id: "outline", kind: "gift", name: "PLANET OUTLINES", desc: "Change the edge of your planets - cream, gold, dotted or inked.", price: cfg.hqOutline, swatch: "outline" },
+    { id: "backdrop", kind: "gift", name: "SPACE BACKDROPS", desc: "Four new shades of deep space to paint in front of.", price: cfg.hqBackdrop, swatch: "backdrop" },
+    { id: "wardrobe", kind: "gift", name: "ZORGLE'S WARDROBE", desc: "Four new outfits for the guy behind the counter.", price: cfg.hqWardrobe, swatch: "wardrobe" },
+    { id: "suns", kind: "gift", name: "SUN STYLES", desc: "Rings, spots and pulsing suns on your review screen.", price: cfg.hqSuns },
+    { id: "hats", kind: "gift", name: "ALIEN HATS", desc: "Your customers turn up in hats.", price: cfg.hqHats },
+    { id: "eotm", kind: "gift", name: "EMPLOYEE OF THE MONTH", desc: "A billboard dock bolted to the side of the station.", price: cfg.hqEotm, bld: "EMPLOYEE OF THE MONTH" },
+    { id: "parking", kind: "gift", name: "SAUCER PARKING", desc: "A parking dock for visiting saucers.", price: cfg.hqParking, bld: "SAUCER PARKING" },
+    { id: "bigSign", kind: "gift", name: "BIGGER LOGO SIGN", desc: "A bigger sign. Still a bit wonky.", price: cfg.hqBigSign, bld: "BIG SIGN" }
   ];
 }
 function buyHQ(meta, id, cfg) {
   var it = hqItems(cfg).filter(function (x) { return x.id === id; })[0];
-  if (!it || meta.hq[id] || meta.stock < it.price) return false;
+  if (!it || meta.hq[id] || meta.stock < it.price || (it.req && !meta.hq[it.req])) return false;
   meta.stock -= it.price; meta.hq[id] = true; return true;
 }
 
@@ -867,6 +1037,9 @@ function sanitizeConfig() {
   CONFIG.hapticPaintMs = Math.max(20, CONFIG.hapticPaintMs);
   CONFIG.dialMinPct = Math.max(1, CONFIG.dialMinPct); CONFIG.dialMaxPct = Math.max(CONFIG.dialMinPct, CONFIG.dialMaxPct); CONFIG.dialStepPct = Math.max(0.5, CONFIG.dialStepPct);
   CONFIG.undoCount = Math.max(0, CONFIG.undoCount | 0);
+  CONFIG.levelBase = Math.max(1, CONFIG.levelBase); CONFIG.levelStep = Math.max(0, CONFIG.levelStep); CONFIG.maxLevel = Math.max(1, Math.min(10, CONFIG.maxLevel | 0));
+  CONFIG.moonBrushPct = Math.max(5, CONFIG.moonBrushPct); CONFIG.pulseSec = Math.max(0.2, CONFIG.pulseSec);
+  CONFIG.moonSizeRange = [Math.max(5, Math.min(CONFIG.moonSizeRange[0], CONFIG.moonSizeRange[1])), Math.min(80, Math.max(CONFIG.moonSizeRange[0], CONFIG.moonSizeRange[1]))];
   ["sizeVarRange"].forEach(function (k) {
     var a = Math.max(20, Math.min(100, CONFIG[k][0])), b = Math.max(20, Math.min(100, CONFIG[k][1])); CONFIG[k] = [Math.min(a, b), Math.max(a, b)];
   });

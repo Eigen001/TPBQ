@@ -137,10 +137,13 @@ function posterPaint(id) {
   };
 }
 function star4(x, X, Y, q) { x.beginPath(); x.moveTo(X, Y - q * 2); x.lineTo(X + q * 0.5, Y - q * 0.5); x.lineTo(X + q * 2, Y); x.lineTo(X + q * 0.5, Y + q * 0.5); x.lineTo(X, Y + q * 2); x.lineTo(X - q * 0.5, Y + q * 0.5); x.lineTo(X - q * 2, Y); x.lineTo(X - q * 0.5, Y - q * 0.5); x.fill(); }
+var BACKDROPS = ["#17383f", "#141c3a", "#2a1f3d", "#10302a", "#2b2a33"]; // v2.0 gift shop: deep teal (default), ink navy, plum, midnight green, graphite
+var OUTLINES = ["#f4e6c8", "#f2b33d", "dotted", "#14262b", "#e2622b"];    // planet edge: cream (default), gold, dotted cream, inked, orange
+function backdropCol() { var i = typeof META !== "undefined" && META.cos && META.hq.backdrop ? META.cos.bg | 0 : 0; return BACKDROPS[i] || BACKDROPS[0]; }
 function drawSpacePoster() {
   var c = $("bg"), w = L.vw, h = L.vh, d = L.dpr, x = c.getContext("2d"), r = makeRng(42), k;
   c.width = Math.round(w * d); c.height = Math.round(h * d); c.style.width = w + "px"; c.style.height = h + "px"; x.scale(d, d);
-  x.fillStyle = "#17383f"; x.fillRect(0, 0, w, h);
+  x.fillStyle = backdropCol(); x.fillRect(0, 0, w, h);
   x.fillStyle = "#f4e6c8"; for (k = 0; k < 60; k++) star4(x, r() * w, r() * h, 0.9 + r() * 2.2);
 }
 function drawCardPoster(c, id, w, h, poolAlpha, shadow) {
@@ -235,7 +238,28 @@ function tname(id) { return id === ANY ? "ANY" : TERRAINS[id].name; }
 
 /* ----- v1.9.2 pixel aliens from the terrain cast (js/sprites.js): head = a character of the order's biggest terrain, body = 2nd, legs = 3rd.
    The pick is seeded by the customer's name, so the next alien in line hints at what they will order. ----- */
-function zorgleSVG() { return '<div class="pxal"><img src="' + SPRITES.zorgle + '" alt="Zorgle"></div>'; } // v1.9.3: the store keeper is his own sprite
+var OUTFITS = [null, // v2.0 Zorgle's wardrobe: his green striped apron, recoloured. 0 = the apron he came with
+  { name: "TUXEDO", map: [[46, 89, 71], [30, 30, 40]], dark: [30, 30, 40], mid: [52, 52, 66], light: [240, 235, 220] },
+  { name: "HAWAIIAN SHIRT", dark: [180, 60, 30], mid: [226, 98, 43], light: [70, 190, 186] },
+  { name: "SPACESUIT", dark: [120, 126, 140], mid: [200, 204, 214], light: [244, 230, 200] },
+  { name: "PARTY LILAC", dark: [96, 60, 150], mid: [150, 110, 210], light: [242, 179, 61] }];
+var outfitURL = {};
+function zorgleSrc() {
+  var i = typeof META !== "undefined" && META.cos && META.hq.wardrobe ? META.cos.wardrobe | 0 : 0, o = OUTFITS[i];
+  if (!o) return SPRITES.zorgle;
+  if (outfitURL[i]) return outfitURL[i];
+  var img = new Image(); img.src = SPRITES.zorgle;
+  if (!img.complete || !img.width) { img.onload = function () { if (typeof refreshKeeper === "function") refreshKeeper(); }; return SPRITES.zorgle; }
+  var c = document.createElement("canvas"); c.width = img.width; c.height = img.height; var x = c.getContext("2d"); x.drawImage(img, 0, 0);
+  var d = x.getImageData(0, 0, c.width, c.height), p = d.data, k;
+  for (k = 0; k < p.length; k += 4) { // the apron's greens -> the outfit's three tones; its cream stripes -> the outfit's light tone
+    var R = p[k], G = p[k + 1], B = p[k + 2], to = null;
+    if (G > R + 25 && G > B + 10) to = G < 100 ? o.dark : G < 160 ? o.mid : o.light;
+    if (to) { p[k] = to[0]; p[k + 1] = to[1]; p[k + 2] = to[2]; }
+  }
+  x.putImageData(d, 0, 0); outfitURL[i] = c.toDataURL(); return outfitURL[i];
+}
+function zorgleSVG() { return '<div class="pxal"><img src="' + zorgleSrc() + '" alt="Zorgle"></div>'; } // the store keeper is his own sprite
 function alienSVG(o) {
   var s = (o.slots || []).slice().sort(function (a, b) { return b.pct - a.pct; }).map(function (q) { return q.terrain; }), salt = o.name || "TPBQ";
   if (!s.length) s = [o.tint || 2];
@@ -249,6 +273,11 @@ var MC_SVG = '<svg class="mc" viewBox="-2 -2 34 34" aria-label="MC" role="img"><
   '<circle cx="15" cy="15" r="15" fill="#f2b33d" stroke="#17383f" stroke-width="2"/><circle cx="15" cy="15" r="11.2" fill="none" stroke="#17383f" stroke-width="1" opacity=".35"/>' +
   '<g transform="translate(4.4 6.2) scale(.63)"><path d="' + MC_GLYPH + '" fill="none" stroke="#17383f" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"/></g></svg>';
 function mc(n) { return n + MC_SVG; } // an amount followed by the symbol
+/* ----- v2.0 TPBQ logo: a wireframe planet, half painted (forest, desert, hills) and half still an empty frame ----- */
+var LOGO_SVG = '<svg class="tlogo" viewBox="0 0 32 32" aria-label="TPBQ"><defs><clipPath id="lgh"><rect x="0" y="0" width="16" height="32"/></clipPath><clipPath id="lgc"><circle cx="16" cy="16" r="13"/></clipPath></defs>' +
+  '<g clip-path="url(#lgc)"><g clip-path="url(#lgh)"><rect x="0" y="0" width="16" height="12" fill="#3a9654"/><rect x="0" y="12" width="16" height="9" fill="#f2b33d"/><rect x="0" y="21" width="16" height="12" fill="#d65430"/>' +
+  '<path d="M4 8l3-3 3 3M7 5v5M4 24l4-5 4 5" stroke="#14262b" stroke-width="1.3" fill="none"/><path d="M3 16q3-2 6 0t6 0" stroke="#14262b" stroke-width="1.1" fill="none"/></g></g>' +
+  '<circle cx="16" cy="16" r="13" fill="none" stroke="#f4e6c8" stroke-width="2"/><path d="M16 3v26M3 16h26M16 3c6 4 6 22 0 26M16 3c-6 4-6 22 0 26M5 9.5h22M5 22.5h22" stroke="#f4e6c8" stroke-width="1" fill="none" opacity=".9"/></svg>';
 function alienSVGOld(o, p) {
   if (POSTER()) return alienSVGPoster(o);
   var base = TERRAINS[o.tint].color, hi = rgb(mix(base, [255, 255, 255], 0.3)), mid = rgb(mix(base, [10, 10, 40], 0.25)), lo = rgb(mix(base, [4, 4, 20], 0.72)), k = o.look, ink = INK;
@@ -278,7 +307,15 @@ PCOL = PCOL.concat(["#8a5442", "#1c6a3a", "#b4ccc0", "#8ec4ea", "#84ba54", "#c87
   "#688848", "#f2c86a", "#d4cc74", "#c6ac54", "#f4dca0", "#3c92c4", "#c05c3a", "#a09654",
   "#a8dcd0", "#b8a888", "#7a8696", "#b89bd8", "#3b3580"]); // v1.9: 28 dunes (lilac), 29 ice cave (indigo)
 var PSTEP = { 8: 20, 13: 30, 14: 30, 10: 30, 16: 32, 28: 30, 29: 28 }, PINKC = { 13: "#f4e6c8", 15: "#f4e6c8", 16: "#f2913d", 27: "#14262b" };
+PCOL.push("#ec78c8"); // v2.0: 30 rainbow (the store paint)
 (function () { for (var id = 7; id < TERRAINS.length; id++) { var c = TERRAINS[id].color; TCOL[id] = rgb(mix(c, [255, 255, 255], 0.35)); PAINT[id] = posterPaint(id); } })();
+var RAINBOW_COLS = ["#e2622b", "#f2b33d", "#cede96", "#3a9654", "#46beba", "#2e6ebe", "#b89bd8"];
+TCOL[30] = "#ffb6e6";
+PAINT[30] = function (x, S, r) { // rainbow: bold diagonal bands with a scatter of sparkles
+  var w = 9, k;
+  for (k = -S; k < S * 2; k += w) { x.fillStyle = RAINBOW_COLS[((k / w) % 7 + 7) % 7 | 0]; x.beginPath(); x.moveTo(k, 0); x.lineTo(k + w, 0); x.lineTo(k + w - S, S); x.lineTo(k - S, S); x.closePath(); x.fill(); }
+  for (k = 0; k < S * S / 900; k++) sparkle(x, r() * S, r() * S, 2 + r() * 2.5, "rgba(255,255,255,.9)");
+};
 function inkSym2(x, id, r) {
   var k, ink = x.strokeStyle;
   function sub(pid, dx, dy, sc) { x.save(); x.translate(dx, dy); x.scale(sc, sc); inkSym(x, pid, r); x.restore(); }
@@ -331,7 +368,7 @@ function getTex(id) {
   if (TEX[id]) return TEX[id];
   var k = id >= 7 ? 0.5 : 1, c = document.createElement("canvas"); c.width = c.height = Math.ceil(texS * L.dpr * k);
   var x = c.getContext("2d"); x.scale(L.dpr * k, L.dpr * k);
-  (POSTER() || id >= 7 ? posterPaint(id) : PAINT[id])(x, texS, makeRng(1000 + id * 77)); c.k = k; TEX[id] = c;
+  (id === 30 ? PAINT[30] : POSTER() || id >= 7 ? posterPaint(id) : PAINT[id])(x, texS, makeRng(1000 + id * 77)); c.k = k; TEX[id] = c;
   return c;
 }
 function texDraw(ctx, id, sx, sy, sw, sh, dx, dy, dw, dh) { var c = getTex(id), k = c.k; ctx.drawImage(c, sx * k, sy * k, sw * k, sh * k, dx, dy, dw, dh); }
@@ -358,7 +395,7 @@ var SUN_COLS = [["#e2472b", "#ff9a6a"], ["#f08a2b", "#ffc078"], ["#f2c53d", "#ff
 function makeSystem(results, rng, fancy) {
   return {
     name: systemName(rng), sun: { col: SUN_COLS[rng() < 0.06 ? 5 : randInt(rng, 0, 4)], rk: 0.18 + rng() * 0.22, style: fancy ? randInt(rng, 0, 3) : 0 },
-    planets: results.map(function (p, i) { return { pic: p.pic, name: p.order.planet, grade: p.grade, speed: (0.45 + rng() * 0.4) / (1 + i * 0.3) * (rng() < 0.15 ? -1 : 1), phase: rng() * 6.283, x: 0, y: 0, r: 0 }; })
+    planets: results.map(function (p, i) { return { pic: p.pic, mpics: p.moonPics || [], name: p.order.planet, grade: p.grade, speed: (0.45 + rng() * 0.4) / (1 + i * 0.3) * (rng() < 0.15 ? -1 : 1), phase: rng() * 6.283, x: 0, y: 0, r: 0 }; })
   };
 }
 function drawSolar(cv, sys, t, sel) {
@@ -376,6 +413,7 @@ function drawSolar(cv, sys, t, sel) {
     p.x = cx + Math.cos(a) * p.rx; p.y = cy + s * p.rx * squash; p.r = R;
     if (i === sel) { x.strokeStyle = "#f2b33d"; x.lineWidth = 3; x.beginPath(); x.arc(p.x, p.y, R + 6, 0, 7); x.stroke(); }
     if (p.pic) x.drawImage(p.pic, p.x - R, p.y - R, R * 2, R * 2);
+    p.mpics.forEach(function (m, k) { var ma = t * 1.6 + k * 3.1, mr = R * 0.42, mx = p.x + Math.cos(ma) * (R + mr + 2), my = p.y + Math.sin(ma) * (R + mr + 2) * 0.6; x.drawImage(m, mx - mr, my - mr, mr * 2, mr * 2); });
     x.font = "700 10px " + ff; x.textAlign = "center"; x.fillStyle = cream; x.fillText(p.name, p.x, p.y + R + 11);
     x.fillStyle = cream; x.beginPath(); x.arc(p.x + R * 0.8, p.y - R * 0.8, 8, 0, 7); x.fill();
     x.fillStyle = "#d9471f"; x.font = "900 11px " + ff; x.fillText(p.grade, p.x + R * 0.8, p.y - R * 0.8 + 4);
@@ -455,6 +493,7 @@ var STORE_ICONS = {
   intern: '<circle cx="12" cy="8" r="4.2" fill="#f4e6c8"/><path d="M4 21c0-5 3.5-7.5 8-7.5s8 2.5 8 7.5z" fill="#3aa7a3"/><path d="M8 5.5h8" stroke="#f2b33d" stroke-width="2.2" stroke-linecap="round"/><path d="M10 10.5h4" stroke="#17383f" stroke-width="1.4" stroke-linecap="round"/>',
   sous: '<path d="M7 11a4 4 0 1 1 3-6.5A4 4 0 0 1 17 5a4 4 0 0 1 1 7.6V17H7z" fill="#f4e6c8"/><rect x="7" y="17" width="11" height="3.5" rx="1" fill="#e2622b"/>',
   bazaar: '<path d="M9 19.5h6l-3 4.5z" fill="#e2622b"/><path d="M10.6 19.5h2.8l-1.4 2.6z" fill="#f2b33d"/><path d="M5 8.5h14v6H5z" fill="#f4e6c8" stroke="#17383f" stroke-width=".9"/><path d="M4 3.5h16l-1 5H5z" fill="#e2622b" stroke="#17383f" stroke-width=".9" stroke-linejoin="round"/><path d="M8 3.5v5M12 3.5v5M16 3.5v5" stroke="#f4e6c8" stroke-width="1.3"/><path d="M11 10.5h2.4v4H11z" fill="#17383f"/><path d="M6.5 10.3h3v2.2h-3z" fill="#8ec4ea"/><path d="M1.5 14.5h21l-2 3.3h-17z" fill="#9aa6ae" stroke="#17383f" stroke-width=".9" stroke-linejoin="round"/><path d="M10 17.8h4v1.7h-4z" fill="#5b6870" stroke="#17383f" stroke-width=".7"/><circle cx="5" cy="16.1" r=".6" fill="#17383f"/><circle cx="19" cy="16.1" r=".6" fill="#17383f"/>',
+  rainbow: '<path d="M2 18a10 10 0 0 1 20 0" stroke="#e2622b" stroke-width="2.4" fill="none"/><path d="M5 18a7 7 0 0 1 14 0" stroke="#f2b33d" stroke-width="2.4" fill="none"/><path d="M8 18a4 4 0 0 1 8 0" stroke="#46beba" stroke-width="2.4" fill="none"/><path d="M17 3l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z" fill="#f4e6c8"/>',
   shop: '<path d="M3 10h18v11H3z" fill="#f4e6c8"/><path d="M2 4h20l-1 6H3z" fill="#e2622b"/><path d="M7 4v6M12 4v6M17 4v6" stroke="#f4e6c8" stroke-width="1.4"/><path d="M10 21v-6h4v6" fill="#17383f"/>'
 };
 function storeIcon(id) { return '<svg viewBox="0 0 24 24">' + (STORE_ICONS[id] || STORE_ICONS.shop) + "</svg>"; }

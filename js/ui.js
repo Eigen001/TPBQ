@@ -1,19 +1,20 @@
 "use strict";
 /* ================= UI: screens, input, game loop, settings ================= */
-var BUILD = "1.9.3"; // must match <meta name="tpbq-build"> in index.html
+var BUILD = "2.0"; // must match <meta name="tpbq-build"> in index.html
 document.body.classList.toggle("poster", POSTER()); // art style first, so nothing below can leave the game in the wrong look
 function bind(id, fn) { var el = $(id); if (el) el.onclick = fn; } // a missing button (old index.html) must never stop the game loading
 function loadMeta() {
   var d = newMeta(), m = loadJSON("tpbq_meta");
   if (m && typeof m === "object") Object.keys(d).forEach(function (k) { if (typeof m[k] === typeof d[k] && m[k] !== null) d[k] = m[k]; });
   if (d.hq.well2) { delete d.hq.well2; d.stock += 10; saveJSON("tpbq_meta", d); } // v1.3 removed the 2-wells unlock: refund it
+  if (!Array.isArray(d.pendingTwists)) d.pendingTwists = []; if (!Array.isArray(d.pendingBases)) d.pendingBases = []; if (!d.cos || typeof d.cos !== "object") d.cos = {};
   return d;
 }
 var META = loadMeta();
 function saveMeta() { saveJSON("tpbq_meta", META); }
 function validRun(r) {
   return !!r && typeof r === "object" && typeof r.level === "number" && r.level >= 0 && r.level < LEVELS && typeof r.wallet === "number" && typeof r.points === "number" &&
-    r.v === 2 && r.owned && r.owned.bots && r.owned.mixes && r.items && Array.isArray(r.bossMods) && r.bossMods.length === GALAXIES &&
+    r.v === 3 && r.owned && r.owned.bots && r.owned.mixes && r.items && Array.isArray(r.bossMods) && r.bossMods.length === GALAXIES &&
     Array.isArray(r.comps) && Array.isArray(r.galaxies) && !r.over;
 }
 var RUN = (function () { var r = loadJSON("tpbq_run"); return validRun(r) ? normalizeRun(r, CONFIG) : null; })();
@@ -73,34 +74,115 @@ var planetEl = $("planet"), pctx = planetEl.getContext("2d"), ghostEl = $("ghost
 var brush = 1, wells = [0], brushWell = null, lastWell = 0, drag = null, paint = null, builtKey = "", lastHiss = 0;
 var peekUsed = false, peekUntil = -1, hiddenShown = false, spinAng = 0, fogPts = [];
 var sys = null, solarT = 0, solarSel = -1, stockEarned = 0;
-var PALETTE = [1, 2, 3, 4, 5, 6, 0];
+var moonViews = [], slip = null, orbitAng = 0, shiftX = 0, shiftY = 0, gameSong = "game", rainbowWas = false;
+function paletteIds() { return basesOf(round ? round.owned : null).concat([0]); } // the unlocked base terrains, then ERASE
 
 /* ----- planet = squares, drawn as three stacked layers: base (empty squares) / paint (one tile per square,
    straight from the scoring grid) / over (grid lines + outline). A square's pixels change only when its terrain changes.
    The square size is constant, so a smaller planet simply has fewer squares. ----- */
 var baseC = document.createElement("canvas"), overC = document.createElement("canvas"), LY = null;
-function buildLayers() {
-  var g = round.grid, G = g.G, S = Math.max(1, Math.round(L.Dp / CONFIG.GRID)), N = G * S, i, x, y, xg, yg;
-  baseC.width = baseC.height = overC.width = overC.height = paintC.width = paintC.height = planetEl.width = planetEl.height = N;
-  LY = { G: G, S: S, N: N, css: N / L.dpr };
-  wrapEl.style.width = wrapEl.style.height = LY.css + "px";
-  var b = baseC.getContext("2d"), o = overC.getContext("2d"), lw = Math.max(2, Math.round(S * 0.16)), pst = POSTER();
+function outlineCol() { var i = META.hq.outline ? META.cos.outline | 0 : 0; return OUTLINES[i] || OUTLINES[0]; }
+function planetScale() { // v2.0: shrink the planet a little when its moons need room beside it
+  if (!round || !round.moons || !round.moons.length) return 1;
+  var mx = 0; round.moons.forEach(function (m) { mx = Math.max(mx, m.order.size); });
+  var full = L.D * (round.queue[0].size || 1), n = round.moons.length;
+  return Math.min(1, (L.vw - 24) / (full * (1 + (n === 1 ? mx : mx * 0.6)) + 18));
+}
+function drawBaseOver(b, o, g, S) { // empty squares, grid lines and the outline for a planet or a moon
+  var G = g.G, i, x, y, xg, yg, lw = Math.max(2, Math.round(S * 0.16)), pst = POSTER(), oc = outlineCol(), dotted = oc === "dotted";
   if (pst) lw = Math.max(lw, Math.round(2.5 * L.dpr));
   b.fillStyle = pst ? "#0f272c" : "#0a1030"; o.fillStyle = pst ? "rgba(244,230,200,.10)" : "rgba(255,255,255,.11)";
   for (i = 0; i < G * G; i++) if (g.inside[i]) {
     x = (i % G) * S; y = ((i / G) | 0) * S; b.fillRect(x, y, S, S);
     if (S >= 4) { o.fillRect(x, y, S, 1); o.fillRect(x, y, 1, S); }
   }
-  o.fillStyle = pst ? "#f4e6c8" : "rgba(160,235,255,.95)";
+  o.fillStyle = pst ? (dotted ? "#f4e6c8" : oc) : "rgba(160,235,255,.95)";
   for (i = 0; i < G * G; i++) if (g.inside[i]) {
     xg = i % G; yg = (i / G) | 0; x = xg * S; y = yg * S;
+    if (dotted && (xg + yg) % 3 === 0) continue;
     if (yg === 0 || !g.inside[i - G]) o.fillRect(x, y, S, lw);
     if (yg === G - 1 || !g.inside[i + G]) o.fillRect(x, y + S - lw, S, lw);
     if (xg === 0 || !g.inside[i - 1]) o.fillRect(x, y, lw, S);
     if (xg === G - 1 || !g.inside[i + 1]) o.fillRect(x + S - lw, y, lw, S);
   }
+}
+function buildLayers() {
+  var g = round.grid, G = g.G, S = Math.max(1, Math.round(L.Dp * planetScale() / CONFIG.GRID)), N = G * S;
+  baseC.width = baseC.height = overC.width = overC.height = paintC.width = paintC.height = planetEl.width = planetEl.height = N;
+  LY = { G: G, S: S, N: N, css: N / L.dpr };
+  wrapEl.style.width = wrapEl.style.height = LY.css + "px";
+  drawBaseOver(baseC.getContext("2d"), overC.getContext("2d"), g, S);
   var f = $("fog"); f.width = f.height = N; f.style.display = round.mod.fog ? "block" : "none";
+  var sm = $("seam"); if (sm) { sm.width = sm.height = N; }
   paintCells(null, g.cells);
+  buildMoons();
+}
+/* ----- v2.0 moons: each one is its own little canvas beside the planet, with a cream order card under it ----- */
+function mkc(N) { var c = document.createElement("canvas"); c.width = c.height = N; return c; }
+function buildMoons() {
+  moonViews.forEach(function (v) { v.el.remove(); v.card.remove(); }); moonViews = [];
+  shiftX = 0; shiftY = 0;
+  if (!round || !LY || !round.moons) return;
+  var S = LY.S;
+  round.moons.forEach(function (m, k) {
+    var G = m.grid.G, N = G * S, el = document.createElement("div"), cv = mkc(N); el.className = "moon";
+    cv.style.width = cv.style.height = (N / L.dpr) + "px"; el.appendChild(cv);
+    var v = { m: m, k: k, el: el, cv: cv, css: N / L.dpr, S: S, N: N, base: mkc(N), over: mkc(N), paint: mkc(N), card: document.createElement("div") };
+    drawBaseOver(v.base.getContext("2d"), v.over.getContext("2d"), m.grid, S);
+    v.card.className = "mcard"; $("mid").appendChild(el); $("mid").appendChild(v.card); moonViews.push(v);
+    moonCard(v); paintMoon(v, null); composeMoon(v);
+  });
+  var n = moonViews.length;
+  if (n === 1 && !round.mod.orbit) shiftX = -(moonViews[0].css / 2 + 6);
+  if (n === 2 && !round.mod.orbit) shiftY = Math.max(moonViews[0].css, moonViews[1].css) * 0.35;
+  $("mid").classList.toggle("lowbots", n === 2 || (n > 0 && !!round.mod.orbit));
+  setWrapTransform(); positionMoons();
+}
+function moonCard(v) {
+  v.card.innerHTML = "<b>MOON " + (v.k + 1) + "</b>" + v.m.order.slots.map(function (s) { return '<div class="ml">' + chip(s.terrain) + '<span class="mn">' + TERRAINS[s.terrain].name + '</span><span class="mp">' + (hiddenShown ? "??" : s.pct) + "%</span></div>"; }).join("");
+}
+function paintMoon(v, list, cells) {
+  var G = v.m.grid.G, S = v.S, x = v.paint.getContext("2d"), cs = cells || v.m.grid.cells, n = list ? list.length : cs.length, k, i, id, px, py;
+  if (!list) x.clearRect(0, 0, v.N, v.N);
+  for (k = 0; k < n; k++) { i = list ? list[k] : k; id = cs[i]; px = (i % G) * S; py = ((i / G) | 0) * S; if (list) x.clearRect(px, py, S, S); if (id) texDraw(x, id, px, py, S, S, px, py, S, S); }
+}
+function composeMoon(v) { var c = v.cv.getContext("2d"); c.clearRect(0, 0, v.N, v.N); c.drawImage(v.base, 0, 0); c.drawImage(v.paint, 0, 0); c.drawImage(v.over, 0, 0); }
+function snapMoon(v) { var c = document.createElement("canvas"), px = Math.round(56 * L.dpr); c.width = c.height = px; var x = c.getContext("2d"); x.drawImage(v.base, 0, 0, px, px); x.drawImage(v.paint, 0, 0, px, px); x.drawImage(v.over, 0, 0, px, px); return c; }
+function setWrapTransform() { wrapEl.style.transform = "translate(" + (shiftX + (slip ? slip.x : 0)) + "px," + (shiftY + (slip ? slip.y : 0)) + "px)" + (spinAng ? " rotate(" + spinAng + "deg)" : ""); }
+function clampv(v, a, b) { return Math.max(a, Math.min(b, v)); }
+function positionMoons() {
+  if (!moonViews.length || !LY) return;
+  var mid = $("mid"), mw = mid.clientWidth, mh = mid.clientHeight, pcx = wrapEl.offsetLeft + LY.css / 2 + shiftX + (slip ? slip.x : 0), pcy = wrapEl.offsetTop + LY.css / 2 + shiftY + (slip ? slip.y : 0), pd = LY.css, n = moonViews.length;
+  moonViews.forEach(function (v, k) {
+    var md = v.css, x, y;
+    if (round.mod.orbit) { var a = orbitAng + k * Math.PI, R = pd / 2 + md / 2 + 8; x = pcx + R * Math.cos(a); y = pcy + R * Math.sin(a) * 0.8; }
+    else if (n === 1) { x = pcx + pd / 2 + md / 2 + 8; y = pcy - pd * 0.12; }
+    else { x = pcx + (k ? 1 : -1) * (pd / 2 + md * 0.15); y = pcy - pd / 2 - md * 0.1; }
+    x = clampv(x, md / 2 + 2, mw - md / 2 - 2); y = clampv(y, md / 2 + 22, mh - md / 2 - 2);
+    v.el.style.left = (x - md / 2) + "px"; v.el.style.top = (y - md / 2) + "px";
+    var cw = v.card.offsetWidth || 90, ch = v.card.offsetHeight || 44, cx = clampv(x - cw / 2, 2, mw - cw - 2), cy = y + md / 2 + 4;
+    if (cy + ch > mh - 2) cy = y - md / 2 - ch - 4;
+    v.card.style.left = cx + "px"; v.card.style.top = cy + "px";
+  });
+}
+function toGridMoon(v, X, Y) { var r = v.cv.getBoundingClientRect(), cell = r.width / v.m.grid.G; return { x: (X - r.left) / cell, y: (Y - r.top) / cell }; }
+function moonAt(X, Y) { for (var k = moonViews.length - 1; k >= 0; k--) { var r = moonViews[k].cv.getBoundingClientRect(); if (X >= r.left - 8 && X <= r.right + 8 && Y >= r.top - 8 && Y <= r.bottom + 8) return k; } return -1; }
+/* ----- v2.0 picky customers: red dashed seams wherever the no-touching rule is broken ----- */
+function drawSeams() {
+  var sm = $("seam"); if (!sm || !LY) return;
+  var x = sm.getContext("2d"), o = round.queue[0], S = LY.S, G = LY.G; x.clearRect(0, 0, sm.width, sm.height);
+  if (!o.picky) return;
+  var pairs = pickyContacts(round.grid.cells, round.grid, o.picky);
+  if (!pairs.length) { round.pickyBlocked = false; return; }
+  x.strokeStyle = "#ff3b3b"; x.lineWidth = Math.max(3, S * 0.45); x.lineCap = "butt"; x.setLineDash([Math.max(2, S * 0.55), Math.max(2, S * 0.45)]); x.beginPath();
+  pairs.forEach(function (p) {
+    var a = p[0], b = p[1], ax = a % G, ay = (a / G) | 0;
+    if (b === a + 1) { x.moveTo((ax + 1) * S, ay * S); x.lineTo((ax + 1) * S, (ay + 1) * S); }
+    else if (b === a - 1) { x.moveTo(ax * S, ay * S); x.lineTo(ax * S, (ay + 1) * S); }
+    else if (b === a + G) { x.moveTo(ax * S, (ay + 1) * S); x.lineTo((ax + 1) * S, (ay + 1) * S); }
+    else { x.moveTo(ax * S, ay * S); x.lineTo((ax + 1) * S, ay * S); }
+  });
+  x.stroke();
 }
 function paintCells(list, cells) { // list = changed square indices, or null to redraw every square
   var G = LY.G, S = LY.S, x = paintC.getContext("2d"), n = list ? list.length : cells.length, k, i, id, px, py;
@@ -121,7 +203,7 @@ function showPct() {
   $("debug").textContent = round.queue[0].slots.map(function (s) { return TERRAINS[s.terrain].name.slice(0, 4) + " " + pctOf(cn[s.terrain], tot) + "%"; }).join("  ");
 }
 function renderPlanet() {
-  composeTo(pctx, LY.N);
+  composeTo(pctx, LY.N); drawSeams();
   if (CONFIG.debugLivePct) showPct(); else if (peekUntil < 0) $("debug").textContent = "";
 }
 function snapshot() {
@@ -177,24 +259,25 @@ function drawHero() { // little demo planet on the start screen, drawn the same 
 }
 
 /* ----- palette: 6 base terrains + erase, then the mixing well(s). Bots sit at the planet corners and act on a well. ----- */
-function activeId() { return brushWell !== null ? wells[brushWell] : brush; } // terrain the brush paints (0 = erase / empty well)
-function nWells() { return spec && spec.wells ? spec.wells : 1; }
+function rainbowOn() { return !!round && round.rainbowUntil > round.elapsed; }
+function activeId() { return rainbowOn() ? RAINBOW : brushWell !== null ? wells[brushWell] : brush; } // terrain the brush paints (0 = erase / empty well)
+function nWells() { return spec && spec.wells ? spec.wells : 0; } // v2.0: no well until a bot or recipe needs one
 // 2 rows x 4: six terrains, ERASE and the WELL. Three looks (CONFIG.paletteLayout): a = cards with labels under,
 // b = cards with labels inside and a separate tools column (WELL over ERASE), c = label chips (swatch + name).
 var PAL_ORDER = { a: { 1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6, 0: 7, w: 8 }, b: { 1: 1, 2: 2, 3: 3, w: 4, 4: 5, 5: 6, 6: 7, 0: 8 }, c: { 1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6, 0: 7, w: 8 } };
-function tileCanvas(s) { // art canvas for a palette tile; size depends on the layout
+function tileCanvas(s, wide) { // art canvas for a palette tile; size depends on the layout
   var pal = CONFIG.paletteLayout, d = L.dpr, c = document.createElement("canvas"), chip = pal === "c";
-  var aw = chip ? L.hh - 22 : L.hw, ah = chip ? L.hh - 22 : L.hh, m = chip ? 0 : 20;
+  var aw = chip ? L.hh - 22 : wide || L.hw, ah = chip ? L.hh - 22 : L.hh, m = chip ? 0 : 20;
   c.width = Math.round((aw + m) * d); c.height = Math.round((ah + m) * d); c.style.width = (aw + m) + "px"; c.style.height = (ah + m) + "px";
   c._aw = aw; c._ah = ah; s.appendChild(c); return c;
 }
 function buildPalette() {
-  var h = $("hand"), d = L.dpr, pal = CONFIG.paletteLayout; h.innerHTML = ""; h.className = "grid pal" + pal.toUpperCase();
+  var h = $("hand"), d = L.dpr, pal = CONFIG.paletteLayout, ids = paletteIds(), big = !nWells(); h.innerHTML = ""; h.className = "grid pal" + pal.toUpperCase();
   $("bottom").className = "pal" + pal.toUpperCase();
-  PALETTE.forEach(function (id) {
-    var s = document.createElement("div"); s.className = "tile" + (id === 0 ? " tool" : ""); s.style.width = L.hw + "px"; s.style.height = L.hh + "px"; s.setAttribute("data-id", id);
-    s.style.order = PAL_ORDER[pal][id];
-    var c = tileCanvas(s), x = c.getContext("2d"); x.setTransform(d, 0, 0, d, c.width / 2, c.height / 2);
+  ids.forEach(function (id) {
+    var wide = id === 0 && big && (ids.length - 1) % 4 !== 3; // no well yet: ERASE gets a big double-width tile
+    var s = document.createElement("div"); s.className = "tile" + (id === 0 ? " tool" + (wide ? " bigerase" : "") : ""); s.style.width = (wide ? L.hw * 2 + 8 : L.hw) + "px"; s.style.height = L.hh + "px"; s.setAttribute("data-id", id);
+    var c = tileCanvas(s, wide ? L.hw * 2 + 8 : 0), x = c.getContext("2d"); x.setTransform(d, 0, 0, d, c.width / 2, c.height / 2);
     if (pal === "c" && id) { x.beginPath(); x.arc(0, 0, c._aw / 2, 0, 7); x.clip(); texDraw(x, id, 0, 0, 120, 120, -c._aw / 2, -c._aw / 2, c._aw, c._aw); }
     else drawCard(x, id, c._aw, c._ah, 1, pal !== "c");
     var lab = document.createElement("span"); lab.textContent = id === 0 ? "ERASE" : TERRAINS[id].name;
@@ -208,7 +291,6 @@ function buildPalette() {
   });
   for (var w = 0; w < nWells(); w++) (function (w) {
     var s = document.createElement("div"); s.className = "tile well tool"; s.id = "well" + w; s.style.width = L.hw + "px"; s.style.height = L.hh + "px";
-    s.style.order = PAL_ORDER[CONFIG.paletteLayout].w + w;
     tileCanvas(s);
     var lab = document.createElement("span");
     s.appendChild(lab); h.appendChild(s);
@@ -274,7 +356,7 @@ function refreshBrushUI() {
     var t = tiles[i], isW = t.classList.contains("well");
     t.classList.toggle("sel", isW ? brushWell === +t.id.slice(4) : brushWell === null && +t.getAttribute("data-id") === brush);
   }
-  var c = $("brushCan"), px = Math.round(60 * L.dpr), x = c.getContext("2d");
+  var c = $("brushCan"), px = Math.round(60 * L.dpr), x = c.getContext("2d"); $("brush").classList.toggle("rainbow", id === RAINBOW);
   c.width = c.height = px;
   x.save(); x.beginPath(); x.arc(px / 2, px / 2, px / 2, 0, 7); x.clip(); texDraw(x, id, 0, 0, px, px, 0, 0, px, px); x.restore();
   c.style.borderColor = col; c.style.boxShadow = "0 0 18px " + col;
@@ -290,7 +372,7 @@ function refreshLocked() {
 function setupTools() { // show only what this round owns
   BOTS.forEach(function (b) { var el = $("bot_" + b); el.classList.toggle("own", !!round.owned.bots[b]); el.innerHTML = botSVG(b); el.style.color = BOT_COL[b]; el.style.borderColor = BOT_COL[b]; });
   $("peekBtn").classList.toggle("own", !!spec.peek && !peekUsed);
-  $("mid").classList.toggle("hastools", !!(spec.peek || spec.undo || spec.freeze || spec.bucket));
+  $("mid").classList.toggle("hastools", !!(spec.peek || spec.undo || spec.freeze || spec.bucket || spec.rainbow));
   $("dials").classList.toggle("own", !!spec.dialSize); $("shapes").classList.toggle("own", !!spec.dialShape);
   $("shapes").classList.toggle("solo", !spec.dialSize);
   refreshTools();
@@ -302,6 +384,8 @@ function refreshTools() { // UNDO / FREEZE / BUCKET buttons and the dials
   u.classList.toggle("own", !!spec.undo); lab(u, "undo", "UNDO " + round.undoLeft); u.disabled = round.undoLeft <= 0 || !undoStack.length;
   f.classList.toggle("own", !!spec.freeze && (round.freezeLeft > 0 || round.frozen > 0)); lab(f, "freeze", round.frozen > 0 ? "FROZEN " + Math.ceil(round.frozen) : "FREEZE"); f.classList.toggle("on", round.frozen > 0);
   b.classList.toggle("own", !!spec.bucket); b.disabled = round.bucketUsed; b.classList.toggle("on", bucketArmed && !round.bucketUsed);
+  var rb = $("rainbowBtn"), ro = rainbowOn(); // v2.0 rainbow paint: one use per run
+  if (rb) { rb.classList.toggle("own", !!spec.rainbow && ((RUN && RUN.items.rainbow === 1) || ro)); lab(rb, "rainbow", ro ? "RAINBOW " + Math.ceil(round.rainbowUntil - round.elapsed) : "RAINBOW"); rb.classList.toggle("on", ro); }
   $("dialPct").textContent = Math.round(round.basePct) + "%";
   ["circle", "square", "triangle"].forEach(function (k) { $("sh_" + k).classList.toggle("sel", round.shape === k); });
 }
@@ -321,11 +405,11 @@ function openQuit() {
   else h += '<button id="qKeep" class="pri">QUIT TO MENU</button><small>' + (spec.practice ? "" : "This round won't be scored") + "</small>";
   h += '<button id="qResume">RESUME</button></div>';
   var q = $("quitDlg"); q.innerHTML = h; q.style.display = "flex";
-  $("qResume").onclick = function () { AudioSys.sfx("tap"); q.style.display = "none"; if (pausedFrom === "countdown") { beginCountdown(); } else { phase = "play"; lastT = performance.now(); AudioSys.music("game"); } };
+  $("qResume").onclick = function () { AudioSys.sfx("tap"); q.style.display = "none"; if (pausedFrom === "countdown") { beginCountdown(); } else { phase = "play"; lastT = performance.now(); AudioSys.music(gameSong); } };
   $("qKeep").onclick = function () { AudioSys.sfx("tap"); q.style.display = "none"; phase = "idle"; round = null; toStart(); };
   if ($("qAband")) { var armed = false; $("qAband").onclick = function () {
     if (!armed) { armed = true; $("qAband").textContent = "TAP AGAIN TO ABANDON"; return; }
-    q.style.display = "none"; phase = "idle"; round = null; RUN.over = true; stockEarned = endRun(RUN, META, CONFIG); saveMeta(); saveRun(); pageRunEnd();
+    q.style.display = "none"; phase = "idle"; round = null; RUN.over = true; stockEarned = endRun(RUN, META, CONFIG); saveMeta(); saveRun(); afterRun();
   }; }
 }
 function updateHud() {
@@ -335,6 +419,7 @@ function updateHud() {
 }
 
 /* ----- flow ----- */
+function flashMsg(t) { var el = $("flash"); el.innerHTML = "<small>" + t + "</small>"; el.classList.remove("go"); void el.offsetWidth; el.classList.add("go"); }
 function shipped(f) { // no grade mid-round: results wait for the review. Points are fine to show.
   var el = $("flash");
   el.innerHTML = "<small>" + f.order.planet.toUpperCase() + " SHIPPED" + (spec.story ? " - +" + f.points + "\u2605" : "") + "</small>";
@@ -345,9 +430,11 @@ function beginLevel() {
   AudioSys.init(); sanitizeConfig();
   spec = mode === "story" ? levelSpec(RUN, META, CONFIG) : mode === "practice" ? practiceSpec() : arcadeSpec(CONFIG, t2Unlocked(), META);
   var seed = newSeed(); if (mode === "story") { seed = levelSeed(); RUN.levelSeed = 0; saveRun(); }
-  round = createPaintRound(CONFIG, spec, makeRng(seed));
+  round = createPaintRound(CONFIG, spec, makeRng(seed)); round.rainbowUntil = -1; rainbowWas = false;
+  slip = round.mod.slippery ? (function () { var a = Math.random() * 6.283; return { x: 0, y: 0, vx: Math.cos(a), vy: Math.sin(a) }; })() : null; orbitAng = 0;
+  gameSong = spec.boss ? "boss" : (spec.story ? spec.l % 2 === 1 : Math.random() < 0.5) ? "game2" : "game"; // v2.0: two gameplay tunes alternate, bosses get their own
   paint = null; lastSecShown = -1; builtKey = ""; LY = null; undoStack = []; bucketArmed = false; wells = []; for (var w = 0; w < spec.wells; w++) wells.push(spec.sous ? sousPick(round.owned, makeRng((seed ^ 0x5bd1e995) >>> 0)) : 0); brushWell = null; lastWell = 0; drag = null; peekUsed = false; peekUntil = -1; hiddenShown = false; spinAng = 0; fogPts = [];
-  if (brush === undefined || brush > 6) brush = 1;
+  if (brush === undefined || paletteIds().indexOf(brush) < 0) brush = paletteIds()[0];
   wrapEl.style.transform = "";
   show("game");
   $("skip").classList.toggle("off", !CONFIG.skipEnabled);
@@ -379,7 +466,7 @@ function beginCountdown(first) {
 }
 function go() {
   phase = "play"; lastT = performance.now(); lastSecShown = -1;
-  AudioSys.sfx("go"); AudioSys.sfx("chatter"); AudioSys.music("game"); updateTimer();
+  AudioSys.sfx("go"); AudioSys.sfx("chatter"); AudioSys.music(gameSong); updateTimer();
 }
 function endRound() {
   if (phase !== "play") return;
@@ -388,6 +475,7 @@ function endRound() {
   var my = ++cdToken;
   setTimeout(function () { if (my === cdToken) showResults(); }, 1000);
 }
+var FENCE_SVG = '<svg viewBox="0 0 20 14"><path d="M3 2v11M10 1v12M17 2v11M1 5h18M1 10h18" stroke="#d9471f" stroke-width="2.4" stroke-linecap="round"/></svg>';
 function newPlanetUI(slide) { undoStack = []; bucketArmed = false; buildLayers(); renderPlanet(); refreshLocked(); updateOrderUI(slide); updateHud(); refreshTools(); fogPts = []; if (round.mod.fog) drawFog(performance.now()); }
 function doSkip() {
   if (phase !== "play") return;
@@ -405,6 +493,7 @@ function handleEvents() {
     else if (ev[i] === "meteor") { paintCells(null, round.grid.cells); renderPlanet(); AudioSys.sfx("erase"); Haptic.error(); }
     else if (ev[i] === "locked") { refreshLocked(); AudioSys.sfx("tap"); }
     else if (ev[i] === "thaw") { refreshTools(); AudioSys.sfx("beep"); }
+    else if (ev[i] === "pickyBlock") { flashMsg("FIX THE BORDERS"); var bb = $("bubble"); bb.classList.remove("flashy"); void bb.offsetWidth; bb.classList.add("flashy"); AudioSys.sfx("bonk"); Haptic.error(); }
     else if (ev[i] === "freeSkip") { var fl = $("flash"); setTimeout(function () { fl.innerHTML = "<small>FREE SKIP +" + CONFIG.freeSkipSec + " s</small>"; fl.classList.remove("go"); void fl.offsetWidth; fl.classList.add("go"); }, 50); }
   }
 }
@@ -428,14 +517,16 @@ function toScreen(c, gx, gy) {
     e.preventDefault();
     if (phase !== "play" || paint) return;
     if (spec.undo) { undoStack.push(snapGrid(round)); if (undoStack.length > 6) undoStack.shift(); }
+    var tgt = moonAt(e.clientX, e.clientY - CONFIG.brushOffsetY); // v2.0: a moon under the finger gets painted instead of the planet
     if (bucketArmed && !round.bucketUsed) { // fill bucket: one tap floods the connected same-terrain area
-      var gp = toGrid(wrapCentre(), e.clientX, e.clientY - CONFIG.brushOffsetY), gx = Math.floor(gp.x), gy = Math.floor(gp.y), G = round.grid.G;
-      var ch = gx >= 0 && gy >= 0 && gx < G && gy < G ? bucketFill(round, gy * G + gx, activeId()) : [];
+      var mv = tgt >= 0 ? moonViews[tgt] : null, body = mv ? mv.m : null;
+      var gp = mv ? toGridMoon(mv, e.clientX, e.clientY - CONFIG.brushOffsetY) : toGrid(wrapCentre(), e.clientX, e.clientY - CONFIG.brushOffsetY), gx = Math.floor(gp.x), gy = Math.floor(gp.y), G = (body || round).grid.G;
+      var ch = gx >= 0 && gy >= 0 && gx < G && gy < G ? bucketFill(round, gy * G + gx, activeId(), body) : [];
       if (!ch.length) { if (spec.undo) undoStack.pop(); AudioSys.sfx("bonk"); Haptic.error(); return; }
-      bucketArmed = false; AudioSys.sfx("drop"); Haptic.confirm(); afterPaint(ch); refreshTools(); return;
+      bucketArmed = false; AudioSys.sfx("drop"); Haptic.confirm(); afterPaint(ch, mv); refreshTools(); return;
     }
     try { mid.setPointerCapture(e.pointerId); } catch (err) { }
-    paint = { id: e.pointerId, x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, c: wrapCentre(), buzz: false };
+    paint = { id: e.pointerId, x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, c: wrapCentre(), buzz: false, body: tgt };
     Haptic.paint();
   });
   mid.addEventListener("pointermove", function (e) { if (paint && e.pointerId === paint.id) { paint.x = e.clientX; paint.y = e.clientY; if (paint.buzz) { paint.buzz = false; Haptic.paint(); } } });
@@ -455,7 +546,12 @@ function toScreen(c, gx, gy) {
   tool("undoBtn", function () {
     var sn = undoStack.pop();
     if (!roundUndo(round, sn)) { AudioSys.sfx("bonk"); refreshTools(); return; }
-    paintCells(null, round.grid.cells); renderPlanet(); AudioSys.sfx("skip"); refreshTools();
+    paintCells(null, round.grid.cells); renderPlanet(); moonViews.forEach(function (v) { paintMoon(v, null); composeMoon(v); }); AudioSys.sfx("skip"); refreshTools();
+  });
+  tool("rainbowBtn", function () {
+    if (!RUN || RUN.items.rainbow !== 1 || rainbowOn()) { AudioSys.sfx("bonk"); return; }
+    RUN.items.rainbow = 2; saveRun(); round.rainbowUntil = round.elapsed + CONFIG.rainbowSec; rainbowWas = true;
+    AudioSys.sfx("coin"); Haptic.confirm(); flashMsg("RAINBOW!"); refreshBrushUI(); refreshTools();
   });
   tool("freezeBtn", function () { if (roundFreeze(round)) { AudioSys.sfx("coin"); Haptic.confirm(); } refreshTools(); });
   tool("bucketBtn", function () { if (round.bucketUsed) return; bucketArmed = !bucketArmed; AudioSys.sfx("tap"); refreshTools(); });
@@ -469,9 +565,20 @@ function toScreen(c, gx, gy) {
   });
 })();
 function doSpray(now) {
-  var off = CONFIG.brushOffsetY, a = toGrid(paint.c, paint.lx, paint.ly - off), b = toGrid(paint.c, paint.x, paint.y - off), rad = brushRad(round), G = round.grid.G;
-  var dist = Math.sqrt((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y)), steps = Math.max(1, Math.ceil(dist / Math.max(0.5, rad * 0.4))), changed = [], s, c, k, px, py;
-  var id = activeId(), empty = brushWell !== null && !id;
+  var off = CONFIG.brushOffsetY, id = activeId(), empty = brushWell !== null && !id, changed = [], s, c, k, px, py, steps, dist, a, b, rad;
+  if (paint.body >= 0) { // painting a moon: its own grid, a brush a third of the moon's radius
+    var v = moonViews[paint.body]; if (!v) { paint.lx = paint.x; paint.ly = paint.y; return; }
+    a = toGridMoon(v, paint.lx, paint.ly - off); b = toGridMoon(v, paint.x, paint.y - off); rad = moonBrushRad(round, v.m);
+    dist = Math.sqrt((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y)); steps = Math.max(1, Math.ceil(dist / Math.max(0.5, rad * 0.4)));
+    for (s = 1; s <= steps && !empty; s++) { c = paintSpray(round, a.x + (b.x - a.x) * s / steps, a.y + (b.y - a.y) * s / steps, rad, id, { body: v.m }); for (k = 0; k < c.length; k++) changed.push(c[k]); }
+    paint.lx = paint.x; paint.ly = paint.y;
+    if (!changed.length) return;
+    paint.buzz = true; if (now - lastHiss > 90) { lastHiss = now; AudioSys.sfx(id === 0 ? "rot" : "spray", 3); }
+    afterPaint(changed, v); return;
+  }
+  paint.c = wrapCentre(); // the planet can move (slippery boss), so find it again every frame
+  a = toGrid(paint.c, paint.lx, paint.ly - off); b = toGrid(paint.c, paint.x, paint.y - off); rad = brushRad(round); var G = round.grid.G;
+  dist = Math.sqrt((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y)); steps = Math.max(1, Math.ceil(dist / Math.max(0.5, rad * 0.4)));
   for (s = 1; s <= steps && !empty; s++) {
     px = a.x + (b.x - a.x) * s / steps; py = a.y + (b.y - a.y) * s / steps;
     c = paintSpray(round, px, py, rad, id); for (k = 0; k < c.length; k++) changed.push(c[k]);
@@ -484,11 +591,12 @@ function doSpray(now) {
   if (now - lastHiss > 90) { lastHiss = now; AudioSys.sfx(id === 0 ? "rot" : "spray", 3); }
   afterPaint(changed);
 }
-function afterPaint(changed) { // redraw changed squares; ship the planet if it is done
-  paintCells(changed, round.grid.cells);
+function afterPaint(changed, v) { // redraw changed squares; ship the planet (and its moons) if everything is done
+  if (v) { paintMoon(v, changed); composeMoon(v); } else paintCells(changed, round.grid.cells);
   var fin = paintFinishIfDone(round);
   if (fin) { // finished: ship it (no grade until the review) and bring in the next customer's planet
     paintCells(null, fin.cells); renderPlanet(); fin.pic = snapshot(); flyOff(fin.pic);
+    fin.moonPics = moonViews.map(function (mv, k) { if (fin.moons[k]) paintMoon(mv, null, fin.moons[k].cells); composeMoon(mv); return snapMoon(mv); });
     paint = null;
     Haptic.confirm();
     if (spec.practice) { shipped(fin); AudioSys.sfx("ship"); round.over = true; round.endReason = "practice"; endRound(); return; }
@@ -519,6 +627,7 @@ function drawCursor() {
   }
   if (!paint) return;
   var x = paint.x, y = paint.y - CONFIG.brushOffsetY, col = TCOL[activeId()] || "#f4e6c8";
+  if (paint.body >= 0 && moonViews[paint.body]) { var mv = moonViews[paint.body], mr = moonBrushRad(round, mv.m) * mv.cv.getBoundingClientRect().width / mv.m.grid.G; gctx.strokeStyle = "rgba(5,6,15,.8)"; gctx.lineWidth = 4; gctx.beginPath(); gctx.arc(x, y, mr, 0, 7); gctx.stroke(); gctx.strokeStyle = col; gctx.lineWidth = 2; gctx.stroke(); return; }
   var a = spinAng * Math.PI / 180;
   function outline(X, Y) {
     gctx.save(); gctx.translate(X, Y); gctx.rotate(a); gctx.beginPath();
@@ -539,7 +648,17 @@ function frame(now) {
   if (phase === "play") {
     roundTick(round, dt);
     if (round.events.length) handleEvents();
-    if (round.mod.spin) { spinAng = (spinAng + CONFIG.spinDegPerSec * dt) % 360; wrapEl.style.transform = "rotate(" + spinAng + "deg)"; }
+    if (round.mod.spin) spinAng = (spinAng + CONFIG.spinDegPerSec * dt) % 360;
+    if (slip && LY) { // slippery planet: it drifts and bounces off the edges of the play area
+      var mid = $("mid"), bw = Math.max(0, (mid.clientWidth - LY.css) / 2 - 8), bh = Math.max(0, (mid.clientHeight - LY.css) / 2 - 14), sp = CONFIG.slipperySpeed * mid.clientWidth;
+      slip.x += slip.vx * sp * dt; slip.y += slip.vy * sp * dt;
+      if (slip.x > bw) { slip.x = bw; slip.vx = -Math.abs(slip.vx); } if (slip.x < -bw) { slip.x = -bw; slip.vx = Math.abs(slip.vx); }
+      if (slip.y > bh) { slip.y = bh; slip.vy = -Math.abs(slip.vy); } if (slip.y < -bh) { slip.y = -bh; slip.vy = Math.abs(slip.vy); }
+    }
+    if (round.mod.orbit && moonViews.length) orbitAng += CONFIG.orbitDegPerSec * dt * Math.PI / 180;
+    if (round.mod.spin || slip) setWrapTransform();
+    if (moonViews.length && (slip || round.mod.orbit)) positionMoons();
+    if (rainbowWas !== rainbowOn()) { rainbowWas = rainbowOn(); refreshBrushUI(); refreshTools(); } else if (rainbowWas) refreshTools();
     if (paint && !round.over) doSpray(now);
     var hide = !!round.mod.hidden && round.elapsed - round.planetStart > CONFIG.hiddenShowSec;
     if (hide !== hiddenShown) { hiddenShown = hide; updateOrderUI(false); }
@@ -557,7 +676,8 @@ function miniPlanet(pic) {
   var c = document.createElement("canvas"); c.width = pic.width; c.height = pic.height; c.style.width = c.style.height = "84px";
   c.getContext("2d").drawImage(pic, 0, 0); return c;
 }
-function arcadeKey() { return (CONFIG.arcadeCount || "R") + (CONFIG.randomShapes ? "S" : "C") + (CONFIG.arcadeTier2 && t2Unlocked() ? "T" : "") + (CONFIG.arcadeDialSize ? "z" : "") + (CONFIG.arcadeDialShape ? "h" : ""); }
+function arcadeKey() { return (CONFIG.arcadeCount || "R") + (CONFIG.randomShapes ? "S" : "C") + (CONFIG.arcadeTier2 && t2Unlocked() ? "T" : "") + (CONFIG.arcadeDialSize ? "z" : "") + (CONFIG.arcadeDialShape ? "h" : "") +
+  (CONFIG.arcadeLake ? "" : "l") + (CONFIG.arcadePlains ? "" : "p") + (CONFIG.arcadePicky && CONFIG.arcadeCount !== 3 ? "K" : "") + (CONFIG.arcadeMoons ? "M" : ""); }
 var spinToken = 0;
 function spinGrade(final, gi, done) { // slot-machine reels: the overall grade and the round score spin together and land at the same moment, then the grade sting
   var el = $("ogReel"), sc = $("scoreReel"), my = ++spinToken, n = 0, steps = 22, letters = GRADES;
@@ -586,7 +706,7 @@ function showResults() {
   sys = makeSystem(round.results, makeRng(newSeed()), !!META.hq.suns); solarT = 0; solarSel = -1; stockEarned = 0;
   var extras = [(sum.bonus >= 0 ? "+" : "&minus;") + Math.abs(sum.bonus) + (sum.bonus >= 0 ? " grade bonus" : " grade penalty")];
   if (sum.steady) extras.push("+" + sum.steady + " steady payout"); if (sum.tips) extras.push("+" + sum.tips + " in tips"); if (sum.loyalty) extras.push("+" + sum.loyalty + " loyalty card");
-  var credits = "Jobs paid " + mc(sum.payments) + (sum.t2 ? " (" + sum.t2 + " of it for tier-2 terrain)" : "") + ", " + extras.join(", ") + ".";
+  var credits = "Jobs paid " + mc(sum.payments) + (sum.t2 ? " (" + sum.t2 + " of that came from multipliers)" : "") + ", " + extras.join(", ") + ".";
   var reel = '<div class="og">OVERALL GRADE <b id="ogReel" class="reel">?</b></div>';
   if (spec.story) {
     lvl = ssName(spec);
@@ -624,13 +744,22 @@ function showResults() {
     var t = '<div class="pname">' + p.order.planet + "<small>for " + p.order.name + '</small></div><table><tr><td>#' + (i + 1) + '</td><td class="n">target</td><td class="n">got</td><td class="n">diff</td></tr>';
     p.rows.forEach(function (r) { t += '<tr><td style="color:' + TCOL[r.terrain] + '">' + tname(r.terrain) + '</td><td class="n">' + r.target + '%</td><td class="n">' + r.actual + '%</td><td class="n">' + r.err + "</td></tr>"; });
     var extra = (p.steady ? " +" + p.steady + " steady" : "") + (p.tip ? " +" + p.tip + " tip" : "");
-    t += '<tr><td colspan="3">TOTAL OFF</td><td class="n">' + p.S + '</td></tr><tr><td colspan="4">Paid ' + mc(p.paid) + (p.order.mult > 100 ? " (" + p.basePay + " x" + p.order.mult / 100 + " for tier-2)" : "") + extra + ". Done in " + p.seconds.toFixed(1) + " s." + (spec.story ? " Review: " + p.points + STAR : "") + (p.vip ? " VIP client: below a B pays nothing." : "") + "</td></tr></table>";
-    var w = document.createElement("div"); w.style.flex = "1"; w.innerHTML = t; el.appendChild(w);
+    var mm = p.multEff || p.order.mult, why = p.order.mult > 100 && p.moons && p.moons.length ? "tier-2 and moons" : p.moons && p.moons.length ? "moons" : "tier-2";
+    t += '<tr><td colspan="3">TOTAL OFF</td><td class="n">' + p.S + '</td></tr><tr><td colspan="4">Paid ' + mc(p.paid) + (mm > 100 ? " (" + p.basePay + " x" + mm / 100 + " for " + why + ")" : "") + extra + ". Done in " + p.seconds.toFixed(1) + " s." +
+      (spec.story ? " Review: " + p.points + STAR + (p.moons && p.moons.length ? " for the planet and its moons together" : "") + "." : "") + (p.vip ? " VIP client: below a B pays nothing." : "") + (p.order.picky ? " Picky customer, borders kept." : "") + "</td></tr></table>";
+    var w = document.createElement("div"); w.style.flex = "1"; w.style.minWidth = "0"; w.innerHTML = t; el.appendChild(w);
+    (p.moons || []).forEach(function (m, k) { // v2.0: a little sub-card for each moon
+      var sc = document.createElement("div"); sc.className = "msub";
+      if (p.moonPics && p.moonPics[k]) { var mcv = miniPlanet(p.moonPics[k]); mcv.style.width = mcv.style.height = "40px"; sc.appendChild(mcv); }
+      var tx = document.createElement("div"); tx.className = "mt";
+      tx.innerHTML = "<b>MOON " + (k + 1) + "</b> " + m.rows.map(function (r) { return '<span style="color:' + TCOL[r.terrain] + '">' + tname(r.terrain) + "</span> " + r.target + "% / " + r.actual + "%"; }).join(", ") + "<br>" + (m.good ? "Graded " + m.grade + ", so it adds +0.5x to the pay." : "Graded " + m.grade + ". Below a C, so no bonus.");
+      sc.appendChild(tx); var mg = document.createElement("div"); mg.className = "mg"; mg.textContent = m.grade; sc.appendChild(mg); w.appendChild(sc);
+    });
     var g = document.createElement("div"); g.className = "pg"; g.innerHTML = p.grade + "<small>GRADE</small>"; el.appendChild(g);
     body.appendChild(el);
   });
   var rest = document.createElement("div"), btns;
-  if (spec.story) btns = !RUN.over ? '<button id="rcNext" class="pri">CONTINUE TO THE BAZAAR</button>' : '<button id="rcNext" class="pri">' + (RUN.won ? "RUN COMPLETE!" : "RUN OVER") + "</button>";
+  if (spec.story) btns = !RUN.over ? '<button id="rcNext" class="pri">CONTINUE TO THE BAZAAR</button>' : '<button id="rcNext" class="pri">' + (RUN.won ? "RUN COMPLETE - BACK TO HQ" : "RUN OVER - BACK TO HQ") + "</button>";
   else if (prac) btns = '<button id="rcPrac" class="pri">ANOTHER PRACTICE</button><button id="rcMenu">MENU</button>';
   else btns = '<button id="rcReplay" class="pri">REPLAY</button><button id="rcMenu">MENU</button>';
   var hl = "";
@@ -641,7 +770,7 @@ function showResults() {
   rest.innerHTML = (prac ? "" : '<div class="stats">' + sum.planets + (sum.planets === 1 ? " planet" : " planets") + " shipped, " + sum.skipped + " skipped." + (sum.planets ? " About " + sum.avgSeconds.toFixed(1) + " s a planet." : "") + "</div>") +
     '<div class="rbtns">' + btns + '</div><div class="rbtns"><button id="rcMute" class="small"></button></div>' + hl;
   body.appendChild(rest);
-  if ($("rcNext")) $("rcNext").onclick = function () { spinToken++; AudioSys.sfx("tap"); if (RUN.over) pageRunEnd(); else pageStore(true); };
+  if ($("rcNext")) $("rcNext").onclick = function () { spinToken++; AudioSys.sfx("tap"); if (RUN.over) afterRun(); else pageStore(true); };
   if ($("rcReplay")) $("rcReplay").onclick = function () { spinToken++; AudioSys.sfx("tap"); beginLevel(); };
   if ($("rcPrac")) $("rcPrac").onclick = function () { spinToken++; AudioSys.sfx("tap"); mode = "practice"; beginLevel(); };
   if ($("rcMenu")) $("rcMenu").onclick = function () { spinToken++; AudioSys.sfx("tap"); toStart(); };
@@ -667,10 +796,10 @@ $("solar").addEventListener("pointerdown", function (e) { // tap a planet -> its
 });
 
 /* ----- pages: slideshows (tutorial, galaxy intros, explainers), run map, store, HQ, arcade options, run end ----- */
-function page(title, html, back) {
+function page(title, html, back, song) {
   $("pageTitle").textContent = title; $("pageBody").innerHTML = html;
   $("pageBack").style.display = back === false ? "none" : ""; $("pageBack").onclick = function () { AudioSys.sfx("tap"); toStart(); };
-  phase = "idle"; show("page"); $("pageBody").scrollTop = 0; AudioSys.init(); AudioSys.music("title");
+  phase = "idle"; show("page"); $("pageBody").scrollTop = 0; AudioSys.init(); AudioSys.music(song || "title");
 }
 // slides: [{ h, html, draw(el) }]. Always shown; a SKIP button appears once this sequence has been seen before.
 function slideshow(title, slides, seenKey, done, finish) {
@@ -728,12 +857,16 @@ function galaxySlides(info) {
   var mixes = info.mixes || (info.mix ? [info.mix] : []);
   mixes.forEach(function (id) { var m = MIXES.filter(function (x) { return x.id === id; })[0]; adds.push("<li><b>NEW RECIPE: " + TERRAINS[m.out].name + "</b> " + TERRAINS[m.a].name + " + " + TERRAINS[m.b].name + "</li>"); });
   if (info.newTerrains.length) adds.push("<li><b>NOW ORDERED:</b> " + chipRow(info.newTerrains) + "</li>");
+  var firstWell = info.comp && (info.comp.indexOf("bot:") === 0 || info.comp === "recipes") && !RUN.comps.slice(0, g - 1).some(function (c) { return c.indexOf("bot:") === 0 || c === "recipes"; });
+  if (firstWell) adds.push("<li><b>YOUR MIXING WELL</b> just turned up next to the paints. Drag terrains into it to mix them.</li>");
   if (g > 0) adds.push("<li><b>STILL IN EFFECT:</b> everything from earlier galaxies</li>");
-  if (g === 0) adds = ["<li><b>" + CONFIG.galaxyTerrains[0] + " TERRAINS PER ORDER</b>, round planets in all sizes</li>", "<li><b>YOUR MIXING WELL</b> is next to the paints. You'll get recipes and bots in later galaxies.</li>", "<li><b>" + LPG + " SOLAR SYSTEMS</b>: " + (LPG - 1) + " normal, then an Anomalous Quadrant</li>"];
+  if (g === 0) adds = ["<li><b>" + CONFIG.galaxyTerrains[0] + " TERRAINS PER ORDER</b>, round planets in all sizes</li>", "<li><b>JUST THE BASICS FOR NOW</b> - " + basesOf(RUN.owned).length + " terrains and an eraser. Bots, recipes and your mixing well turn up in later galaxies.</li>",
+    (RUN.boostBases && RUN.boostBases.length ? "<li><b>NEW ON THE MENU:</b> " + chipRow(RUN.boostBases) + " - expect plenty of orders for it this run</li>" : ""), "<li><b>" + LPG + " SOLAR SYSTEMS</b>: " + (LPG - 1) + " normal, then an Anomalous Quadrant</li>"];
   sl.push({ h: '<small>GALAXY ' + (g + 1) + " OF " + GALAXIES + "</small>" + info.name.toUpperCase(), html: "<ul>" + adds.join("") + "</ul>",
     draw: function (el) { var c = document.createElement("canvas"); c.className = "galart"; el.appendChild(c); drawGalaxyArt(c, info); } });
   if (info.comp && info.comp.indexOf("bot:") === 0) sl.push(botSlide(info.comp.slice(4)));
   if (info.comp && info.comp.indexOf("shapes:") === 0) sl.push({ h: COMP_INFO[info.comp][0], html: "<p>" + COMP_INFO[info.comp][1] + ". Same brush and same scoring. Percentages count only the planet's own squares.</p>", draw: function (el) { shapeThumbs(el, SHAPE_SETS[info.comp.slice(7)]); } });
+  if (info.comp === "picky" || info.comp === "moons") { var ex = unlockExplainer(info.comp); sl.push({ h: COMP_INFO[info.comp][0], html: ex[0].replace(/<p>It can turn up as a galaxy twist.*?<\/p>/, ""), draw: ex[1] }); }
   if (info.comp === "size") sl.push({ h: COMP_INFO.size[0], html: "<p>" + COMP_INFO.size[1] + ".</p>", draw: function (el) { shapeThumbs(el, ["circle"]); var a = el.lastChild; a.style.width = a.style.height = "28px"; shapeThumbs(el, ["circle"]); } });
   mixes.forEach(function (id) { sl.push(mixSlide(id)); });
   return sl;
@@ -751,7 +884,7 @@ var STAR = '<span class="star">\u2605</span>'; // v1.9.3: Run Stars (customer re
 function ssName(li) { return "GALAXY " + (li.g + 1) + " - " + (li.boss ? "ANOMALOUS QUADRANT" : "SOLAR SYSTEM " + (li.l + 1)); }
 function ssShort(li) { return li.boss ? "ANOMALOUS QUADRANT" : "SOLAR SYSTEM " + (li.l + 1); }
 var INV_GEAR = [["brush", "BRUSH"], ["time", "EXTRA TIME"], ["peek", "PEEK"], ["auto", "AUTO-FINISH"], ["steady", "STEADY PAYOUT"], ["skips", "FREE SKIPS"], ["boost", "MULTIPLIER BOOST"], ["dialSize", "SIZE DIAL"], ["dialShape", "SHAPE DIAL"],
-  ["undo", "UNDO"], ["freeze", "TIME FREEZE"], ["bucket", "FILL BUCKET"], ["cushion", "GRADE CUSHION"], ["tip", "SPEED TIP"], ["loyalty", "LOYALTY CARD"], ["intern", "INTERN"], ["sous", "SOUS-CHEF"], ["shield", "STAR SHIELD"]];
+  ["undo", "UNDO"], ["freeze", "TIME FREEZE"], ["bucket", "FILL BUCKET"], ["cushion", "GRADE CUSHION"], ["tip", "SPEED TIP"], ["loyalty", "LOYALTY CARD"], ["intern", "INTERN"], ["sous", "SOUS-CHEF"], ["shield", "STAR SHIELD"], ["rainbow", "RAINBOW PAINT"]];
 function ownedHTML(run) { // v1.9.3: Zorgle's receipt. Tap a bot or gear line for a reminder of what it does.
   var descs = {}; storeItems(CONFIG).forEach(function (it) { descs[it.id] = it.desc; });
   function line(icon, name, n, tip) { return '<div class="rl"' + (tip ? ' data-tip="' + tip.replace(/"/g, "&quot;") + '"' : "") + ">" + icon + '<span class="rn">' + name + '</span><span class="dots"></span>' + n + "</div>"; }
@@ -760,6 +893,7 @@ function ownedHTML(run) { // v1.9.3: Zorgle's receipt. Tap a bot or gear line fo
   var G = INV_GEAR.filter(function (p) { return run.items[p[0]]; }).map(function (p) {
     var k = p[0], v = run.items[k], n = (k === "brush" || k === "time") ? v : 1, d = descs[k] || "";
     if (k === "shield" && v === 2) return line('<span class="ri">' + storeIcon(k) + "</span>", "STAR SHIELD (USED)", 1, "Already used this run");
+    if (k === "rainbow" && v === 2) return line('<span class="ri">' + storeIcon(k) + "</span>", "RAINBOW PAINT (USED)", 1, "Already used this run");
     return line('<span class="ri">' + storeIcon(k) + "</span>", p[1], n, d);
   });
   function sec(t, a) { return '<div class="rs">- ' + t + " -</div>" + (a.join("") || '<div class="rl muted">(none yet)</div>'); }
@@ -787,6 +921,7 @@ function pageRunMap() {
   var fresh = catchUpGalaxies(RUN, CONFIG, makeRng((levelSeed() ^ 0x9e3779b9) >>> 0)); if (fresh.length) saveRun();
   if (pendingIntros(RUN).length) { showIntros(pageRunMap); return; } // resumed after a reload, a dev jump or an old save: the intro still comes first
   var h = '<div class="wal"><div><b>' + mc(RUN.wallet) + '</b>CREDITS</div><div><b>' + RUN.points + STAR + '</b>RUN STARS</div><div><b>' + quotaFor(RUN.level, CONFIG) + STAR + '</b>NEXT TARGET</div></div>';
+  if (RUN.items.rainbow === 1) h += '<div class="note" style="text-align:center">You have RAINBOW PAINT. Tap it during a round when you want it - it only works once.</div>';
   h += '<div class="rbtns"><button id="pgGo" class="pri">START ' + ssShort(levelInfo(RUN.level)) + "</button></div>";
   h += ownedHTML(RUN);
   for (var l = 0; l < LEVELS; l++) {
@@ -801,7 +936,7 @@ function pageRunMap() {
   var armed = false;
   $("pgAb").onclick = function () {
     if (!armed) { armed = true; $("pgAb").textContent = "TAP AGAIN TO ABANDON"; return; }
-    RUN.over = true; stockEarned = endRun(RUN, META, CONFIG); saveMeta(); saveRun(); pageRunEnd();
+    RUN.over = true; stockEarned = endRun(RUN, META, CONFIG); saveMeta(); saveRun(); afterRun();
   };
 }
 function toRunMap() { // after the store: a new galaxy gets its intro first
@@ -849,6 +984,7 @@ var QUIPS = ["Everything must go. Mostly the customers.", "Prices include tax, g
   "Today's special: yesterday's special, slightly orbited.", "Customer satisfaction is my third-highest priority.", "All sales final. All finals on sale.",
   "Warranty valid until you leave the docking ring.", "Five stars on Rate-My-Planet gets you nothing. Do it anyway."];
 var SHOPKEEP = { tint: 6, look: { head: 2, eyes: 3, antenna: 2 } };
+function refreshKeeper() { var k = document.querySelector(".keeper .ksvg"); if (k) k.innerHTML = zorgleSVG(); }
 function pageStore(fresh) {
   if (fresh) { offers = storeOffers(RUN, META, CONFIG, makeRng(newSeed())); rerolled = false; rerollN = 0; RUN.levelSeed = newSeed(); saveRun(); }
   var items = storeItems(CONFIG), q = QUIPS[(Math.random() * QUIPS.length) | 0];
@@ -860,7 +996,7 @@ function pageStore(fresh) {
     h += '<div class="stall s' + (i % 4) + (can ? "" : " sold") + '"><div class="awn"></div><div class="sbody"><div class="sicon">' + storeIcon(id) + '</div><div class="it"><b>' + it.name + "</b><small>" + it.desc + '</small></div><button data-buy="' + i + '"' + (!can || RUN.wallet < it.price ? " disabled" : "") + ">" + (can ? mc(it.price) : "SOLD") + "</button></div></div>";
   });
   h += '</div><div class="rbtns">' + (META.hq.reroll && !rerolled ? '<button id="pgRe" class="small">FREE REROLL</button>' : "") + '<button id="pgRr" class="small"' + (canReroll(RUN, offers, rerollN, CONFIG, META) ? "" : " disabled") + ">REROLL - " + mc(rerollCost(rerollN, CONFIG)) + '</button><button id="pgGo" class="pri">CONTINUE</button></div>' + seedRow() + ownedHTML(RUN);
-  page("STORE", h, false); bindSeedBtn("store");
+  page("STORE", h, false, "bazaar"); bindSeedBtn("store");
   $("pageTitle").innerHTML = '<span class="ticon tbig">' + storeIcon("bazaar") + "</span>ZORGLE'S ORBITAL BAZAAR";
   Array.prototype.forEach.call(document.querySelectorAll("[data-buy]"), function (b) {
     b.onclick = function () { if (buyItem(RUN, offers[+b.getAttribute("data-buy")], CONFIG, META)) { AudioSys.sfx("coin"); saveRun(); pageStore(false); } else AudioSys.sfx("bonk"); };
@@ -873,30 +1009,178 @@ function pageStore(fresh) {
   };
   $("pgGo").onclick = function () { AudioSys.sfx("tap"); saveRun(); toRunMap(); };
 }
-function pageRunEnd() {
-  var won = RUN && RUN.won, li = RUN ? levelInfo(Math.min(RUN.level, LEVELS - 1)) : { g: 0, l: 0, boss: false };
-  var h = '<div class="big2">' + (won ? "ALL FOUR GALAXIES SERVED" : "RUN OVER") + '</div><div class="wal" style="margin-top:14px"><div><b>' + (RUN ? RUN.points : 0) + STAR + '</b>RUN STARS</div><div><b>+' + stockEarned + '</b>STOCK EARNED</div><div><b>' + META.stock + "</b>STOCK</div></div>" +
-    '<div class="note">' + (won ? "The board is pleased. Briefly." : "Reached galaxy " + (li.g + 1) + ", " + (li.boss ? "the Anomalous Quadrant" : "solar system " + (li.l + 1)) + ".") + "<br>best run: " + META.best + STAR + " - runs: " + META.runs + "<br>Stock = Run Stars / " + CONFIG.stockPerPoints + ", spent at HQ on permanent unlocks.</div>" +
-    '<div class="rbtns"><button id="pgHQ" class="pri">GO TO HQ</button><button id="pgNew">NEW RUN</button></div>';
-  if (RUN && RUN.replay) h = '<div class="note"><b>REPLAY RUN</b> - nothing from this run was saved (no stock, no high score).</div>' + h;
+/* ----- v2.0: after every story run (won or lost) you go back to HQ. Level-up pop-ups come first, one per level. ----- */
+var lastRunInfo = null;
+function afterRun() {
+  var ups = RUN && !RUN.replay ? (RUN.levelUps || []) : [], li = RUN ? levelInfo(Math.min(RUN.level, LEVELS - 1)) : { g: 0, l: 0, boss: false };
+  lastRunInfo = RUN ? { won: RUN.won, points: RUN.points, stock: stockEarned, replay: !!RUN.replay, li: li } : null;
   if (replayActive) exitReplay();
-  RUN = null;
-  page(won ? "VICTORY" : "RUN END", h);
-  if (won) AudioSys.sfx("fanfare");
-  $("pgHQ").onclick = function () { AudioSys.sfx("tap"); pageHQ(); };
-  $("pgNew").onclick = function () { AudioSys.sfx("tap"); startStory(true); };
+  RUN = null; saveRun();
+  (function next(i) { if (i < ups.length) showLevelUp(ups[i], function () { next(i + 1); }); else pageHQ(lastRunInfo); })(0);
 }
-function pageHQ() {
-  var h = '<div class="wal"><div><b>' + META.stock + '</b>STOCK</div><div><b>' + META.best + '</b>BEST RUN</div><div><b>' + META.runs + "</b>RUNS</div></div>" +
-    '<div class="note">Permanent unlocks. Stock is earned at the end of every story run (won or lost).</div>';
-  hqItems(CONFIG).forEach(function (it) {
-    var own = !!META.hq[it.id];
-    h += '<div class="pcard"><div class="it"><b>' + it.name + "</b><small>" + it.desc + '</small></div><button data-hq="' + it.id + '"' + (own || META.stock < it.price ? " disabled" : "") + ">" + (own ? "OWNED" : it.price + " STOCK") + "</button></div>";
+function pageRunEnd() { afterRun(); } // older call sites
+function stState(level) { // what the station has on it right now
+  var lv = level || levelFor(META.notoriety || 0, CONFIG), u = unlocksFor(lv);
+  return { level: lv, bases: u.bases, bots: u.bots, shapes: u.shapes, picky: u.picky, moons: u.moons, hq: META.hq,
+    metal: META.hq.metal ? META.cos.metal : null, deck: META.hq.plat ? META.cos.plat : null };
+}
+var PLAT_COLS = ["#9aa0b4", "#3aa7a3", "#e2622b", "#f4e6c8", "#6a5048"], METAL_COLS = ["#828aa6", "#c98a5a", "#46beba", "#b89bd8", "#2a2a3a"];
+function skyCanvas(c) { var w = c.clientWidth || 360, h = c.clientHeight || 400, x = c.getContext("2d"), r = makeRng(7); c.width = w * L.dpr; c.height = h * L.dpr; x.scale(L.dpr, L.dpr); x.fillStyle = "#f4e6c8"; for (var k = 0; k < 44; k++) star4(x, r() * w, r() * h, 0.7 + r() * 1.6); }
+function stationImg(res, w) { var c = res.canvas; c.className = "stimg"; c.style.width = (w || 320) + "px"; c.style.height = ((w || 320) * Station.H / Station.W) + "px"; return c; }
+function cropCanvas(res, key, w, h, scale) { // a close-up of one building, for the pop-ups
+  var hit = res.hits.filter(function (x) { return x.key === key; }).slice(-1)[0], b = hit ? hit.bbox : [50, 100, 110, 160];
+  var cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2, x0 = Math.round(clampv(cx - w / 2, 0, Station.W - w)), y0 = Math.round(clampv(cy - h / 2, 0, Station.H - h));
+  var c = document.createElement("canvas"); c.width = w; c.height = h; c.getContext("2d").drawImage(res.canvas, x0, y0, w, h, 0, 0, w, h);
+  c.className = "stimg"; c.style.width = (w * scale) + "px"; c.style.height = (h * scale) + "px"; return c;
+}
+function hqHeader(t) { $("pageTitle").innerHTML = '<span class="ticon">' + LOGO_SVG + "</span>" + t; }
+var tipTimer = 0;
+function pageHQ(after) {
+  var lp = levelProgress(META.notoriety || 0, CONFIG), lv = lp.level, max = lv >= CONFIG.maxLevel, items = hqItems(CONFIG);
+  var h = '<div class="stwrap" style="background:' + backdropCol() + '"><canvas class="sky" id="stSky"></canvas><div id="stHold"></div></div>';
+  if (after) h += '<div class="runend"><b>' + (after.won ? "WELCOME BACK - RUN COMPLETE" : "WELCOME BACK - RUN OVER") + "</b><span>" +
+    (after.replay ? "This was a replay from a seed, so nothing from it was saved." : (after.won ? "All four galaxies served. " : "You made it to galaxy " + (after.li.g + 1) + (after.li.boss ? " and its Anomalous Quadrant" : ", solar system " + (after.li.l + 1)) + ". ") +
+    "You earned " + after.points + " Run Stars. That's " + after.stock + " Stock to spend and " + after.points + " more notoriety for the company.") + "</span></div>";
+  h += '<div class="rbtns" style="margin:10px 0 4px">' + (RUN ? '<button id="hqGo" class="pri">RESUME RUN</button>' : '<button id="hqGo" class="pri">NEW RUN</button>') + "</div>";
+  h += '<div class="lvl"><span class="lv">' + (max ? "LEVEL " + lv + " - MAX" : "LEVEL " + lv) + '</span><div class="bar"><i style="width:' + (max ? 100 : Math.round(lp.into / lp.need * 100)) + '%"></i></div><span class="lv">' + (max ? "" : lp.into + "/" + lp.need + STAR) + "</span></div>";
+  h += '<div class="lvlnote">' + (max ? "TPBQ Inc. is as notorious as it gets for now. More is on the way." : "Every Run Star you earn adds to the company's notoriety.<br>Reach level " + (lv + 1) + " to unlock " + (lv === 1 ? "<b>LAKE</b>" : "something new") + ".") + "<br>Tap a building to see what it does.</div>";
+  h += '<div class="wal"><div><b>' + META.stock + "</b>STOCK</div><div><b>" + META.best + STAR + "</b>BEST RUN</div><div><b>" + META.runs + "</b>RUNS</div></div>";
+  h += '<div class="dept"><span class="tagr">R&amp;D</span><span>PERMANENT UPGRADES<small>These change how you play, and each one adds something new to the station.</small></span></div>';
+  items.filter(function (it) { return it.kind === "rd"; }).forEach(function (it) {
+    var own = !!META.hq[it.id], need = it.req && !META.hq[it.req];
+    h += '<div class="rd' + (own ? " own" : "") + '"><div class="sicon">' + storeIcon(HQ_ICON[it.id] || "shop") + '</div><div class="it"><b>' + it.name + "</b><small>" + it.desc + '</small></div><button data-hq="' + it.id + '"' + (own || need || META.stock < it.price ? " disabled" : "") + ">" + (own ? "OWNED" : it.price + " STOCK") + "</button></div>";
   });
-  page("HQ", h);
+  h += '<div class="dept"><span class="tagc">GIFT SHOP</span><span>JUST FOR LOOKS<small>None of these change your score.</small></span></div>';
+  items.filter(function (it) { return it.kind === "gift"; }).forEach(function (it) {
+    var own = !!META.hq[it.id], sw = SWATCH[it.swatch], ic = sw ? sw.cols.slice(0, 4).map(function (c) { return '<span class="sw" style="background:' + (c === "dotted" ? "repeating-linear-gradient(45deg,#f4e6c8 0 3px,#17383f 3px 6px)" : c) + '"></span>'; }).join("") : storeIcon(HQ_ICON[it.id] || "shop");
+    h += '<div class="gift' + (own ? " own" : "") + '"><div class="gi">' + ic + '</div><div class="it"><b>' + it.name + "</b><small>" + it.desc + "</small></div>" +
+      (own && sw ? '<button class="tagp" data-sw="' + it.id + '">CHANGE</button>' : '<button class="tagp" data-hq="' + it.id + '"' + (own || META.stock < it.price ? " disabled" : "") + ">" + (own ? "OWNED" : it.price + " STOCK") + "</button>") + "</div>";
+  });
+  h += '<div class="dept"><span class="tagr">LEVEL-UPS</span><span>COMPANY UNLOCKS<small>You earn these by levelling up, not by buying them.</small></span></div>';
+  for (var n = 2; n <= CONFIG.maxLevel; n++) {
+    var k = UNLOCKS[n - 2], st = n <= lv ? "done" : n === lv + 1 ? "next" : "lock";
+    h += '<div class="unl ' + st + '"><span class="ln">' + n + "</span><span>" + (st === "lock" ? "???" : UNLOCK_INFO[k][0]) + "</span><i>" + (st === "done" ? "unlocked" : st === "next" ? "next up - " + (lp.need - lp.into) + " stars to go" : "level " + n) + "</i></div>";
+  }
+  h += '<div class="rbtns" style="margin-top:16px"><button id="hqMenu" class="small">MENU</button></div>';
+  page("HEADQUARTERS", h, true, "hq"); hqHeader("HEADQUARTERS");
+  drawStation(null); skyCanvas($("stSky"));
+  $("hqGo").onclick = function () { AudioSys.sfx("tap"); if (RUN) pageRunMap(); else startStory(true); };
+  $("hqMenu").onclick = function () { AudioSys.sfx("tap"); toStart(); };
   Array.prototype.forEach.call(document.querySelectorAll("[data-hq]"), function (b) {
-    b.onclick = function () { if (buyHQ(META, b.getAttribute("data-hq"), CONFIG)) { AudioSys.sfx("coin"); saveMeta(); pageHQ(); } else AudioSys.sfx("bonk"); };
+    b.onclick = function () {
+      var id = b.getAttribute("data-hq"), it = items.filter(function (x) { return x.id === id; })[0];
+      if (!buyHQ(META, id, CONFIG)) { AudioSys.sfx("bonk"); return; }
+      saveMeta(); AudioSys.sfx("coin");
+      if (it.swatch) swatchMenu(it.id, true); else showBuilt(it);
+    };
   });
+  Array.prototype.forEach.call(document.querySelectorAll("[data-sw]"), function (b) { b.onclick = function () { AudioSys.sfx("tap"); swatchMenu(b.getAttribute("data-sw"), false); }; });
+}
+var HQ_ICON = { slots4: "shop", slots5: "shop", reroll: "skips", bulk: "skips", headStart: "time", bigBrush: "brush", signing: "tip", cshield: "shield", bossBonus: "loyalty", staffIntern: "intern",
+  suns: "time", hats: "intern", eotm: "loyalty", parking: "bazaar", bigSign: "shop" };
+var stRes = null;
+function drawStation(hl) {
+  var hold = $("stHold"); if (!hold) return;
+  var st = stState(); stRes = Station.render(st, hl); hold.innerHTML = "";
+  var crop = Station.cropTop(st), dc = document.createElement("canvas"); dc.width = Station.W; dc.height = Station.H - crop; // trim empty sky above a short station
+  dc.getContext("2d").drawImage(stRes.canvas, 0, crop, Station.W, Station.H - crop, 0, 0, Station.W, Station.H - crop);
+  dc.className = "stimg"; dc.style.width = "320px"; dc.style.height = (320 * dc.height / Station.W) + "px"; hold.appendChild(dc); stRes.view = dc; stRes.crop = crop;
+  dc.onpointerdown = function (e) { // tap a building: yellow highlight for a moment and a tooltip with its name and power
+    var r = dc.getBoundingClientRect(), hit = Station.hitAt(stRes, (e.clientX - r.left) * Station.W / r.width, (e.clientY - r.top) * Station.W / r.width + crop);
+    var old = document.querySelector(".sttip"); if (old) old.remove(); clearTimeout(tipTimer);
+    if (!hit) { drawStation(null); return; }
+    AudioSys.sfx("tap"); var key = hit.key; drawStation(key);
+    var inf = Station.info(key), t = document.createElement("div"), b = hit.bbox, wrap = $("stHold").parentNode, wr = wrap.getBoundingClientRect(), cr = stRes.view.getBoundingClientRect(), sx = cr.width / Station.W, cp = stRes.crop;
+    t.className = "sttip"; t.innerHTML = "<b>" + inf[0] + "</b><small>" + inf[1] + "</small>"; wrap.appendChild(t);
+    var bx = cr.left - wr.left + (b[0] + b[2]) / 2 * sx, by = cr.top - wr.top + (b[1] - cp) * sx, tw = t.offsetWidth, th = t.offsetHeight, left = clampv(bx - tw / 2, 6, wr.width - tw - 6), top = by - th - 12;
+    if (top < 4) { top = cr.top - wr.top + (b[3] - cp) * sx + 12; t.classList.add("below"); }
+    t.style.left = left + "px"; t.style.top = top + "px"; t.style.setProperty("--ax", (bx - left - 9) + "px");
+    tipTimer = setTimeout(function () { t.remove(); drawStation(null); }, 2200);
+  };
+}
+var SWATCH = {
+  plat: { key: "plat", cols: PLAT_COLS, title: "PLATFORM PAINT JOB", note: "Tap a colour for the station's deck." },
+  metal: { key: "metal", cols: METAL_COLS, title: "METAL PAINT JOB", note: "Tap a colour. Every building on the station changes." },
+  outline: { key: "outline", cols: OUTLINES, title: "PLANET OUTLINES", note: "Pick the edge your planets are drawn with." },
+  backdrop: { key: "bg", cols: BACKDROPS, title: "SPACE BACKDROPS", note: "Pick the shade of space behind everything." },
+  wardrobe: { key: "wardrobe", cols: ["#3a9654", "#1e1e28", "#e2622b", "#c8ccd6", "#9a6ed2"], names: ["THE APRON", "TUXEDO", "HAWAIIAN SHIRT", "SPACESUIT", "PARTY LILAC"], title: "ZORGLE'S WARDROBE", note: "Pick what Zorgle wears behind the counter." }
+};
+function swatchMenu(id, fresh) { // a pop-up of colour swatches for a gift shop item, with a live preview
+  var sw = SWATCH[id], key = sw.key, cur = id === "plat" ? PLAT_COLS.indexOf(META.cos.plat) : id === "metal" ? METAL_COLS.indexOf(META.cos.metal) : META.cos[key] | 0;
+  if (cur < 0) cur = 0;
+  function render() {
+    var prev = id === "wardrobe" ? '<div class="ksvg" style="display:flex;justify-content:center">' + zorgleSVG() + "</div>" : '<div id="swPrev" class="swprev"></div>';
+    var h = '<div class="pop2"><b>' + sw.title + "</b>" + (fresh ? '<div class="note">Bought. ' + sw.note + "</div>" : '<div class="note">' + sw.note + "</div>") + prev +
+      '<div class="swrow big">' + sw.cols.map(function (c, k) { return '<button class="sw' + (k === cur ? " sel" : "") + '" data-k="' + k + '" style="background:' + (c === "dotted" ? "repeating-linear-gradient(45deg,#f4e6c8 0 4px,#17383f 4px 8px)" : c) + '" aria-label="colour ' + (k + 1) + '"></button>'; }).join("") + "</div>" +
+      (sw.names ? '<div class="note" style="text-align:center">' + sw.names[cur] + "</div>" : "") + '<div class="rbtns"><button id="swDone" class="pri">DONE</button></div></div>';
+    page(sw.title, h, false, "hq"); hqHeader(sw.title);
+    if ($("swPrev")) {
+      if (id === "plat" || id === "metal") { var res = Station.render(stState()); $("swPrev").appendChild(stationImg(res, 240)); }
+      else if (id === "outline" || id === "backdrop") { var c = document.createElement("canvas"); $("swPrev").appendChild(c); c.style.background = backdropCol(); drawDemoPlanet(c, [1, 3, 2], 0.8); c.style.border = "0"; }
+    }
+    Array.prototype.forEach.call(document.querySelectorAll(".swrow .sw"), function (b) {
+      b.onclick = function () {
+        cur = +b.getAttribute("data-k"); AudioSys.sfx("tap");
+        if (id === "plat") META.cos.plat = PLAT_COLS[cur]; else if (id === "metal") META.cos.metal = METAL_COLS[cur]; else META.cos[key] = cur;
+        if (id === "backdrop") { L.art = null; layout(); }
+        saveMeta(); render();
+      };
+    });
+    $("swDone").onclick = function () { AudioSys.sfx("tap"); pageHQ(null); };
+  }
+  render();
+}
+var BUILT_JOKES = { headStart: "The board says the tower keeps time. Mostly it keeps pigeons.", slots4: "Zorgle has been asking for a second table for years.", slots5: "Zorgle now has more shelf than stock.",
+  reroll: "Rolled once, and it came up dice.", bulk: "Smaller dice, smaller prices.", bigBrush: "Modelled on the founder's own brush. He had big hands.", signing: "The vault came with the money already in it. Nobody asked questions.",
+  cshield: "A dome, for the stars. Don't ask how that works.", bossBonus: "Polished weekly by the intern.", staffIntern: "Rent-free, which is the only reason they stay.",
+  eotm: "It's always the same guy. He doesn't work here.", parking: "First come, first parked.", bigSign: "Bigger letters. The Q is still slipping.", suns: "Your review screen just got a lot sunnier.", hats: "Customers will now arrive in hats. Some of them chose this." };
+function showBuilt(it) { // celebration screen for a purchase: a close-up of the new building
+  var key = "hq:" + it.id, res = Station.render(stState(), key), has = res.hits.some(function (x) { return x.key === key; });
+  var h = '<div class="ovl"><div class="kick">' + (has ? "NEW BUILDING" : "NEW IN THE GIFT SHOP") + '</div><div class="huge" style="font-size:' + (it.bld && it.bld.length > 12 ? 34 : 44) + 'px">' + (it.bld || it.name) + "</div>" +
+    (has ? '<div class="burst"><canvas id="bc"></canvas><div id="bimg"></div></div>' : "") + '<div class="newtag">' + it.name + " IS LIVE</div>" +
+    '<div class="slcard"><div class="stext"><p>' + it.desc + " " + (BUILT_JOKES[it.id] || "") + "</p></div></div>" + '<div class="rbtns"><button id="bNice" class="pri">NICE</button></div></div>';
+  page(it.name, h, false, "hq"); hqHeader("HEADQUARTERS"); AudioSys.sfx("fanfare");
+  if (has) { burstBg($("bc")); $("bimg").appendChild(cropCanvas(res, key, 80, 56, 3.6)); }
+  $("bNice").onclick = function () { AudioSys.sfx("tap"); pageHQ(null); };
+}
+function burstBg(c) {
+  var w = c.clientWidth || 330, hh = c.clientHeight || 230, x = c.getContext("2d"), k; c.width = w * 2; c.height = hh * 2; x.scale(2, 2);
+  for (k = 0; k < 18; k++) { x.fillStyle = k % 2 ? "rgba(242,179,61,.16)" : "rgba(226,98,43,.12)"; x.beginPath(); x.moveTo(w / 2, hh / 2); x.arc(w / 2, hh / 2, w, k / 18 * 6.283, (k + 1) / 18 * 6.283); x.fill(); }
+  var r = makeRng(3); x.fillStyle = "#f4e6c8"; for (k = 0; k < 30; k++) star4(x, r() * w, r() * hh, 0.7 + r() * 1.8);
+}
+/* ----- level-up pop-ups: the new building, the new unlock, and a one-page explainer with pictures ----- */
+var UNLOCK_INFO = {
+  "base:4": ["LAKE", "NEW TERRAIN UNLOCKED", "LAKE IS ON THE MENU"], "base:5": ["PLAINS", "NEW TERRAIN UNLOCKED", "PLAINS ARE ON THE MENU"],
+  "bot:hot": ["HOTBOT", "NEW BOT UNLOCKED", "HOTBOT HAS CLOCKED IN"], "bot:low": ["LOWBOT", "NEW BOT UNLOCKED", "LOWBOT HAS CLOCKED IN"], "bot:high": ["HIGHBOT", "NEW BOT UNLOCKED", "HIGHBOT HAS CLOCKED IN"],
+  "shapes:suits": ["CARD-SUIT PLANETS", "NEW PLANET SHAPES", "CUSTOMERS WANT CARD SUITS"], "shapes:sharp": ["SHARP PLANETS", "NEW PLANET SHAPES", "CUSTOMERS WANT POINTY ONES"],
+  picky: ["PICKY CUSTOMERS", "NEW KIND OF CUSTOMER", "SOME CUSTOMERS ARE PICKY"], moons: ["MOONS", "NEW KIND OF ORDER", "PLANETS CAN COME WITH MOONS"]
+};
+function rlineU(a, op, out) { return '<div class="rline">' + chip(a) + "<b>" + TERRAINS[a].name + "</b><em>" + op + "</em>&rarr;" + chip(out) + "<b>" + TERRAINS[out].name + "</b></div>"; }
+function unlockExplainer(k) { // [html, draw(el)]
+  var twist = k.indexOf("base:") !== 0, tail = twist ? "<p>It can turn up as a galaxy twist from now on, and your very next run is guaranteed to have it.</p>" : "<p>It shows up a bit more often in your next run, so you get a proper go with it.</p>";
+  if (k === "base:4") return ["<p>Customers can now order <b>LAKE</b>, and it gets its own pot in your paint palette. A new silo just went up on the station to store it.</p><p>Lake also opens up some new mixes. Once a galaxy hands you the recipe, drop Lake into your well with one of these:</p>" + rlineU(4, "+ FOREST", 17) + rlineU(4, "+ DESERT", 18) + rlineU(4, "+ SEA", 22) + tail, function (el) { demoCard(el, 4); }];
+  if (k === "base:5") return ["<p>Customers can now order <b>PLAINS</b>, and it gets its own pot in your paint palette. Another silo just went up on the station.</p><p>Plains mix with Hills into Prairie and with Forest into Savanna, once a galaxy hands you those recipes. ChillBot turns Plains into Tundra.</p>" + rlineU(5, "+ HILLS", 19) + rlineU(5, "+ FOREST", 20) + rlineU(5, "CHILLBOT", 9) + tail, function (el) { demoCard(el, 5); }];
+  if (k.indexOf("bot:") === 0) { var b = k.slice(4), rec = BOT_RECIPES[b];
+    return ["<p>" + BOT_NAMES[b] + " now works for TPBQ. When a galaxy brings it along, it sits in a corner of the planet. Drag a terrain into your <b>WELL</b>, tap the bot, and paint with whatever comes out.</p>" + Object.keys(rec).map(function (t) { return rlineU(+t, BOT_NAMES[b], rec[t]); }).join("") + tail,
+      function (el) { var s2 = document.createElement("div"); s2.className = "bigbot"; s2.style.color = BOT_COL[b]; s2.style.borderColor = BOT_COL[b]; s2.innerHTML = botSVG(b); el.appendChild(s2); }]; }
+  if (k.indexOf("shapes:") === 0) { var set = k.slice(7);
+    return ["<p>Customers can now ask for these shapes. The brush and the scoring work exactly the same - the percentages only count the planet's own squares.</p>" + tail, function (el) { shapeThumbs(el, SHAPE_SETS[set]); }]; }
+  if (k === "picky") return ["<p>Some customers have a rule: one terrain isn't allowed to touch two of the others. You'll see a little fence next to the fussy terrain and a <b>NO</b> badge next to the two it can't touch.</p><p>If they share an edge anywhere, a red dashed seam shows you where, and the planet won't ship until you fix it. Corners are fine. Picky customers only turn up on orders with four or more terrains.</p>" + tail,
+    function (el) { el.innerHTML = '<div class="tbub" style="font-size:20px">' + [[3, 40], [1, 25], [2, 20], [6, 15]].map(function (r, i) { return '<div class="oline">' + chip(r[0]) + '<span class="nm">' + TERRAINS[r[0]].name + "</span>" + (i === 0 ? '<span class="pk fence">' + FENCE_SVG + "</span>" : i < 3 ? '<span class="pk no">NO' + chip(3) + "</span>" : "") + '<span class="pc">' + r[1] + "%</span></div>"; }).join("") + "</div>"; }];
+  if (k === "moons") return ["<p>Some planets now come with one or two moons. Each moon has its own little order card with two terrains, and its own shape. Your brush shrinks to fit when you paint one.</p><p>The planet only ships once it and every moon are covered. Each moon graded C or better adds <b>+0.5x</b> to what the job pays, and the moons count towards the planet's stars.</p>" + tail,
+    function (el) { var c = document.createElement("canvas"); el.appendChild(c); drawDemoPlanet(c, [1, 3, 2], 0.9); var m = document.createElement("canvas"); el.appendChild(m); drawDemoPlanet(m, [4, 6], 1); m.style.width = m.style.height = "34px"; }];
+  return ["", null];
+}
+function demoCard(el, id) { var c = document.createElement("canvas"), d = L.dpr; c.width = 110 * d; c.height = 70 * d; c.style.width = "110px"; c.style.height = "70px"; var x = c.getContext("2d"); x.scale(d, d); x.translate(55, 35); drawCard(x, id, 46, 60, 1, true); el.appendChild(c); }
+function showLevelUp(up, done) {
+  var key = Station.keyForUnlock(up.unlock), res = Station.render(stState(up.level), key), ui = UNLOCK_INFO[up.unlock], ex = unlockExplainer(up.unlock);
+  var h = '<div class="ovl"><div class="kick">TPBQ INC. JUST HIT</div><div class="huge">LEVEL ' + up.level + '</div><div class="burst"><canvas id="bc"></canvas><div id="bimg"></div></div>' +
+    '<div class="newtag">' + ui[1] + '</div><div class="slcard"><h3><small>COMING TO YOUR NEXT RUN</small>' + ui[2] + '</h3><div class="sart" id="sart"></div><div class="stext">' + ex[0] + "</div></div>" +
+    '<div class="rbtns"><button id="luNext" class="pri">' + "CONTINUE" + "</button></div></div>";
+  page("LEVEL " + up.level, h, false, "hq"); hqHeader("LEVEL " + up.level); AudioSys.sfx("fanfare");
+  burstBg($("bc")); $("bimg").appendChild(cropCanvas(res, key, 96, 64, 3));
+  if (ex[1]) ex[1]($("sart"));
+  $("luNext").onclick = function () { AudioSys.sfx("tap"); done(); };
 }
 function pageRecipes() { // reference list of every tier-2/3 recipe
   var h = "";
@@ -916,9 +1200,12 @@ function pageArcade() {
       return '<button data-k="' + key + '" data-v="' + i + '"' + (CONFIG[key] === o ? ' class="sel"' : "") + (locked ? " disabled" : "") + ">" + names[i] + "</button>";
     }).join("") + "</div></div>";
   }
-  var OPT = { arcadeCount: [3, 4, 5, 0], randomShapes: [false, true], arcadeTier2: [false, true], arcadeDialSize: [false, true], arcadeDialShape: [false, true] }, un = t2Unlocked(), bst = META.bestArc[arcadeKey()];
+  var OPT = { arcadeCount: [3, 4, 5, 0], randomShapes: [false, true], arcadeTier2: [false, true], arcadeDialSize: [false, true], arcadeDialShape: [false, true],
+    arcadeLake: [false, true], arcadePlains: [false, true], arcadePicky: [false, true], arcadeMoons: [false, true] }, un = t2Unlocked(), bst = META.bestArc[arcadeKey()];
   var h = row("Terrains per order", "arcadeCount", OPT.arcadeCount, ["3", "4", "5", "RANDOM"]) + row("Planet shapes", "randomShapes", OPT.randomShapes, ["CIRCLE", "RANDOM"]) +
     row("Tier-2 terrains" + (un ? "" : " (reach Galaxy 2)"), "arcadeTier2", OPT.arcadeTier2, ["OFF", "ON"], !un) +
+    row("Lake", "arcadeLake", OPT.arcadeLake, ["OFF", "ON"]) + row("Plains", "arcadePlains", OPT.arcadePlains, ["OFF", "ON"]) +
+    row("Picky customers" + (CONFIG.arcadeCount === 3 ? " (needs 4 or more terrains)" : ""), "arcadePicky", OPT.arcadePicky, ["OFF", "ON"], CONFIG.arcadeCount === 3) + row("Moons", "arcadeMoons", OPT.arcadeMoons, ["OFF", "ON"]) +
     row("Brush size dial", "arcadeDialSize", OPT.arcadeDialSize, ["OFF", "ON"]) + row("Brush shape dial", "arcadeDialShape", OPT.arcadeDialShape, ["OFF", "ON"]) +
     '<div class="wal"><div><b>' + (bst === undefined ? "-" : bst) + '</b>HIGH SCORE (THESE OPTIONS)</div></div>' +
     '<div class="note">' + (CONFIG.arcadeTier2 && un ? "Tier-2 ON: every bot and every recipe works in your well this round." : "One " + CONFIG.roundSeconds + " s round. Score = credits.") + "</div>" +
@@ -940,7 +1227,7 @@ function startStory(fresh) {
     var armed = false;
     $("pgAb").onclick = function () {
       if (!armed) { armed = true; $("pgAb").textContent = "TAP AGAIN"; return; }
-      RUN.over = true; stockEarned = endRun(RUN, META, CONFIG); saveMeta(); saveRun(); pageRunEnd();
+      RUN.over = true; stockEarned = endRun(RUN, META, CONFIG); saveMeta(); saveRun(); afterRun();
     };
     return;
   }
@@ -956,11 +1243,11 @@ function tutorial() {
       draw: function (el) { el.innerHTML = '<div class="tdemo"><div class="ksvg">' + alienSVG(demo, "t") + '</div><div class="tbub"><div class="tpay">' + mc(8) + '</div>' + demo.slots.map(function (s) { return '<div class="oline">' + chip(s.terrain) + '<span class="nm">' + TERRAINS[s.terrain].name + '</span><span class="pc">' + s.pct + "%</span></div>"; }).join("") + "</div></div>"; } },
     { h: "2 - PAINT", html: "<p>Pick a terrain at the bottom, then <b>hold your finger on the planet</b> to spray it on. Made a mess? Just paint over it. Once the planet is " + CONFIG.paintFinishPct + "% covered it ships and the next customer steps up. Can't face this one? Hit <b>SKIP</b>.</p>",
       draw: function (el) { var c = document.createElement("canvas"); el.appendChild(c); drawDemoPlanet(c, [1, 3, 2], 0.7); } },
-    { h: "3 - WELLS &amp; TIER 2", html: "<p><b>Drag</b> a terrain into the <b>WELL</b> next to the paints, then drop in a second one. If the two make a recipe they combine, so DESERT and SEA make BEACH. If not, the new one just replaces the old. Bots in the planet's corners change whatever is in the well. Tap the well to paint with it. Fancy tier-2 terrains can double what an order pays.</p>",
+    { h: "3 - WELLS &amp; TIER 2", html: "<p>Once a galaxy hands you a bot or a recipe, a mixing <b>WELL</b> turns up next to the paints. <b>Drag</b> a terrain into it, then drop in a second one. If the two make a recipe they combine, so DESERT and SEA make BEACH. If not, the new one just replaces the old. Bots in the planet's corners change whatever is in the well. Tap the well to paint with it. Fancy tier-2 terrains can double what an order pays.</p>",
       draw: function (el) { wellArt(el, 2, 3, 21); } },
     { h: "4 - SCORING", html: "<p>For each terrain, see how far off you were, then add it all up. <b>" + gm[0] + " or less is an S</b>. Up to " + gm[1] + " is an A, " + gm[2] + " a B, " + gm[3] + " a C and " + gm[4] + " a D. Anything worse is an F. Better grades pay more, and happy customers leave better reviews on <b>" + REVIEW_SITE + "</b>, the galaxy's favourite review site: S is worth " + pb[0] + STAR + ", A " + pb[1] + ", B " + pb[2] + ", C " + pb[3] + " and D " + pb[4] + ". You find out your grades when the round ends.</p>",
       draw: function (el) { el.innerHTML = '<table class="ttab"><tr><td></td><td>target</td><td>got</td><td>diff</td></tr><tr><td>FOREST</td><td>50</td><td>53</td><td>3</td></tr><tr><td>SEA</td><td>30</td><td>28</td><td>2</td></tr><tr><td>DESERT</td><td>20</td><td>19</td><td>1</td></tr><tr><td><b>SUM</b></td><td></td><td></td><td><b>6 = A</b></td></tr></table>'; } },
-    { h: "5 - STARS &amp; HIGH SCORES", html: "<p><b>STORY:</b> " + GALAXIES + " galaxies with " + LPG + " solar systems each. Every solar system is a " + CONFIG.roundSeconds + "-second round, and every customer rates their planet on " + REVIEW_SITE + ". Collect enough review stars " + STAR + " to hit the <b>star target</b> or the company loses the contract and your run is over. Each new galaxy throws in a twist, and the last solar system in every galaxy is an <b>Anomalous Quadrant</b> with a nasty trick. Shop at Zorgle's between solar systems. Your <b>Run Stars</b> turn into <b>Stock</b>, which buys permanent upgrades at HQ.<br><b>ARCADE:</b> one round, and your score is whatever you earn.<br>Your best scores are on the main menu.</p>",
+    { h: "5 - STARS &amp; HIGH SCORES", html: "<p><b>STORY:</b> " + GALAXIES + " galaxies with " + LPG + " solar systems each. Every solar system is a " + CONFIG.roundSeconds + "-second round, and every customer rates their planet on " + REVIEW_SITE + ". Collect enough review stars " + STAR + " to hit the <b>star target</b> or the company loses the contract and your run is over. Each new galaxy throws in a twist, and the last solar system in every galaxy is an <b>Anomalous Quadrant</b> with a nasty trick. Shop at Zorgle's between solar systems. After every run you head back to <b>HQ</b>. Your Run Stars turn into <b>Stock</b> for permanent upgrades, and they build up TPBQ's notoriety. As the company levels up you unlock new terrains, bots, planet shapes and fussier customers, and the station grows.<br><b>ARCADE:</b> one round, and your score is whatever you earn.<br>Your best scores are on the main menu.</p>",
       draw: function (el) { var c = document.createElement("canvas"); c.className = "galart"; el.appendChild(c); drawGalaxyArt(c, { g: 3, comp: "size" }); } }
   ];
   slideshow("HOW TO PLAY", slides, "tutorial", function (k) { if (k === 0) { mode = "practice"; beginLevel(); } else toStart(); }, ["PRACTICE PLANET", "MENU"]);
@@ -997,19 +1284,31 @@ var SETTINGS = [
   ["freeSkipCount", "Free skips per level"], ["freeSkipSec", "Seconds per free skip"], ["shieldMargin", "Quota shield covers a miss of up to"],
   ["maxBrushStacks", "Max brush stacks"], ["maxTimeStacks", "Max time stacks"],
   ["brushStackMul", "Brush multiplier per stack"], ["timeStackSec", "Seconds per time stack"], ["peekSec", "Peek seconds"], ["autoFinishPct", "Auto-finish threshold %"],
+  ["#", "COMPANY LEVELS"],
+  ["levelBase", "Stars to reach level 2"], ["levelStep", "Extra stars for each level after that"], ["maxLevel", "Highest company level"],
+  ["#", "PICKY CUSTOMERS AND MOONS"],
+  ["pickyChance", "Share of orders that are picky in a picky galaxy (0-1)"], ["moonChance", "Share of planets with moons in a moon galaxy (0-1)"], ["twoMoonChance", "Share of those with two moons (0-1)"],
+  ["moonSizeRange", "Moon size % of the planet (min, max)"], ["moonBrushPct", "Brush on a moon, % of the moon's radius"], ["moonBonusPct", "Pay bonus per moon graded C or better (%)"],
   ["#", "HQ PRICES (STOCK)"],
-  ["hqSlots", "4 store slots"], ["hqReroll", "Free store reroll"], ["hqHeadStart", "Head start time"], ["hqBigBrush", "Bigger starting brush"], ["hqSuns", "Sun styles"], ["hqHats", "Alien hats"],
+  ["hqSlots", "4 store slots"], ["hqReroll", "Free store reroll"], ["hqHeadStart", "Head start time"], ["hqBigBrush", "Bigger starting brush"],
+  ["hqSlots5", "5 store slots"], ["hqSigning", "Signing bonus"], ["hqCShield", "Company shield"], ["hqBulk", "Bulk rerolls"], ["hqBossBonus", "Boss bonus"], ["hqStaffIntern", "Staff intern"],
+  ["signingMC", "Signing bonus MC"], ["bulkRerollOff", "Bulk rerolls: MC off"], ["bossBonusStars", "Boss bonus stars"],
+  ["hqPlat", "Gift: platform paint"], ["hqMetal", "Gift: metal paint"], ["hqOutline", "Gift: planet outlines"], ["hqBackdrop", "Gift: space backdrops"], ["hqWardrobe", "Gift: Zorgle's wardrobe"],
+  ["hqSuns", "Gift: sun styles"], ["hqHats", "Gift: alien hats"], ["hqEotm", "Gift: employee of the month"], ["hqParking", "Gift: saucer parking"], ["hqBigSign", "Gift: bigger logo sign"],
+  ["priceRainbow", "Price: rainbow paint"], ["rainbowSec", "Rainbow paint seconds"],
   ["#", "BOSS MODIFIERS"],
   ["modHidden", "Hidden order"], ["hiddenShowSec", "  % visible for sec"], ["modShrink", "Shrinking brush"], ["shrinkToPct", "  shrinks to %"],
   ["modMeteors", "Meteors"], ["meteorEverySec", "  every sec"], ["meteorWarnSec", "  warning sec"], ["meteorSizeMul", "  size x brush"],
   ["modSpin", "Spinning planet"], ["spinDegPerSec", "  degrees per sec"], ["modMirror", "Mirror brush"], ["modRush", "Rush"], ["rushSeconds", "  rush seconds"], ["modVip", "VIP"],
   ["modFickle", "Fickle client"], ["fickleShiftMin", "  shift min"], ["fickleShiftMax", "  shift max"], ["fickleOrderSec", "  assumed order length sec"],
-  ["modFog", "Fog"], ["fogRadiusMul", "  visible radius x brush"], ["fogFadeSec", "  fade sec"], ["modLocked", "Locked palette"], ["lockedCount", "  terrains locked"], ["lockedEverySec", "  rotates every sec"], ["modSix", "Six terrains"]
+  ["modFog", "Fog"], ["fogRadiusMul", "  visible radius x brush"], ["fogFadeSec", "  fade sec"], ["modLocked", "Locked palette"], ["lockedCount", "  terrains locked"], ["lockedEverySec", "  rotates every sec"], ["modSix", "Every terrain"],
+  ["modPulse", "Pulsing brush"], ["pulseAmpPct", "  swing in brush % points"], ["pulseSec", "  seconds per pulse"], ["modSlippery", "Slippery planet"], ["slipperySpeed", "  speed (screen widths per sec)"],
+  ["modOrbit", "Orbiting moons"], ["orbitDegPerSec", "  degrees per sec"]
 ];
 var settingsFrom = "start";
 function refreshStart() {
   var ab = META.bestArc[arcadeKey()];
-  $("stockLine").innerHTML = "HIGH SCORES - STORY <b>" + META.best + STAR + "</b> - ARCADE <b>" + (ab === undefined ? "-" : mc(ab)) + "</b><br><small>STOCK " + META.stock + " - arcade score is for your current arcade options</small>";
+  $("stockLine").innerHTML = "HIGH SCORES - STORY <b>" + META.best + STAR + "</b> - ARCADE <b>" + (ab === undefined ? "-" : mc(ab)) + "</b><br><small>COMPANY LEVEL " + levelFor(META.notoriety || 0, CONFIG) + " - STOCK " + META.stock + " - arcade score is for your current arcade options</small>";
   $("storyBtn").textContent = RUN ? "RESUME STORY" : "STORY";
   $("storyBtn").style.fontSize = RUN ? "20px" : "";
   $("musicBtn").textContent = "MUSIC: " + STYLE_NAMES[CONFIG.musicStyle];
@@ -1057,6 +1356,9 @@ function buildDev() { // owner testing tools
   d.innerHTML = '<div class="sech">DEV TOOLS</div><div class="note" id="devMsg">' + (RUN ? "run: level " + (RUN.level + 1) + " of " + LEVELS + " - comps: " + RUN.comps.join(", ") + " - " + RUN.wallet + " credits" : "no story run in progress") + " - stock " + META.stock + "</div>" +
     '<div class="devrow"><button data-d="cred">+100 CREDITS</button><button data-d="stock">+50 STOCK</button><button data-d="own">OWN ALL BOTS + RECIPES</button><button data-d="seen">RESET SEEN EXPLAINERS</button></div>' +
     '<div class="devrow"><input id="devLvl" type="text" inputmode="decimal" value="' + (RUN ? RUN.level + 1 : 1) + '"><button data-d="jump">JUMP TO LEVEL (1-' + LEVELS + ')</button></div>' +
+    '<div class="note">company: level ' + levelFor(META.notoriety || 0, CONFIG) + " - notoriety " + (META.notoriety || 0) + STAR + " (applies from the next run)</div>" +
+    '<div class="devrow"><input id="devCo" type="text" inputmode="decimal" value="' + levelFor(META.notoriety || 0, CONFIG) + '"><button data-d="co">SET COMPANY LEVEL (1-' + CONFIG.maxLevel + ')</button></div>' +
+    '<div class="devrow"><input id="devNot" type="text" inputmode="decimal" value="' + (META.notoriety || 0) + '"><button data-d="not">SET NOTORIETY (STARS)</button></div>' +
     '<div class="note">force a boss modifier on the next level played:</div><div class="devrow">' + MODS.map(function (m) { return '<button data-f="' + m + '"' + (force === m ? ' class="pri"' : "") + ">" + MOD_INFO[m][0] + "</button>"; }).join("") + "</div>" +
     '<div class="devrow"><button data-d="rrun">RESET RUN</button><button data-d="rmeta">RESET META PROGRESS</button></div>';
   function need() { if (!RUN) { RUN = newRun(META, CONFIG, makeRng(newSeed())); enterGalaxy(RUN, 0, CONFIG, makeRng(newSeed())); } }
@@ -1070,6 +1372,8 @@ function buildDev() { // owner testing tools
       else if (a === "jump") { need(); RUN.level = Math.max(0, Math.min(LEVELS - 1, (parseInt($("devLvl").value, 10) || 1) - 1)); catchUpGalaxies(RUN, CONFIG, makeRng(newSeed())); }
       else if (a === "rrun") { RUN = null; }
       else if (a === "seen") { META.seen = {}; saveMeta(); }
+      else if (a === "co") { var lv = Math.max(1, Math.min(CONFIG.maxLevel, parseInt($("devCo").value, 10) || 1)); META.notoriety = starsForLevel(lv, CONFIG); META.pendingTwists = []; META.pendingBases = []; saveMeta(); }
+      else if (a === "not") { META.notoriety = Math.max(0, parseInt($("devNot").value, 10) || 0); saveMeta(); }
       else if (a === "rmeta") { if (!armed) { armed = true; b.textContent = "TAP AGAIN TO WIPE STOCK + UNLOCKS"; return; } META = newMeta(); saveMeta(); }
       saveRun(); AudioSys.sfx("coin"); buildDev();
     };
@@ -1097,11 +1401,14 @@ function updateOrderUI(slide) {
   $("svgActive").innerHTML = alienSVG(a, "a"); $("svgNext").innerHTML = alienSVG(n, "n");
   var sp = a.name.indexOf(" "), esc = function (t) { return t.replace(/&/g, "&amp;").replace(/</g, "&lt;"); }; // v1.9: first word, then the rest on a new line, so a name is never cut off
   $("custName").innerHTML = sp < 0 ? esc(a.name) : esc(a.name.slice(0, sp)) + "<br>" + esc(a.name.slice(sp + 1));
-  function pay(o) { return mc(o.basePay + o.bonus) + (o.mult > 100 ? " x" + o.mult / 100 : ""); }
+  function pay(o) { var m = o.mult + (o.moons ? CONFIG.moonBonusPct * o.moons.length : 0); return mc(o.basePay + o.bonus) + (m > 100 ? " x" + m / 100 : ""); }
   $("payActive").innerHTML = pay(a); $("payNext").innerHTML = pay(n);
+  var pk = a.picky; // v2.0 picky: a fence on the fussy terrain, a NO badge on the two it can't touch
   $("orderText").innerHTML = a.slots.map(function (s) {
-    return '<div class="oline">' + chip(s.terrain) + '<span class="pc">' + (hiddenShown ? "??" : s.pct) + '%</span><span class="nm" style="color:' + TCOL[s.terrain] + '">' + tname(s.terrain) + "</span></div>";
+    var tag = !pk ? "" : s.terrain === pk.t ? '<span class="pk fence" aria-label="picky">' + FENCE_SVG + "</span>" : pk.no.indexOf(s.terrain) >= 0 ? '<span class="pk no">NO' + chip(pk.t) + "</span>" : "";
+    return '<div class="oline">' + chip(s.terrain) + '<span class="pc">' + (hiddenShown ? "??" : s.pct) + '%</span><span class="nm" style="color:' + TCOL[s.terrain] + '">' + tname(s.terrain) + "</span>" + tag + "</div>";
   }).join("");
+  moonViews.forEach(moonCard); positionMoons();
   fitOrder();
   if (slide) { var el = $("aliens"); el.classList.remove("slide"); void el.offsetWidth; el.classList.add("slide"); }
 }
@@ -1155,7 +1462,7 @@ function openSettings(from) { settingsFrom = from; buildSettings(); show("settin
 bind("seedBtn", function () { AudioSys.init(); AudioSys.sfx("tap"); pageSeedLoad(); });
 bind("storyBtn", function () { AudioSys.init(); AudioSys.sfx("tap"); startStory(false); });
 bind("arcadeBtn", function () { AudioSys.init(); AudioSys.sfx("tap"); pageArcade(); });
-bind("hqBtn", function () { AudioSys.init(); AudioSys.sfx("tap"); pageHQ(); });
+bind("hqBtn", function () { AudioSys.init(); AudioSys.sfx("tap"); pageHQ(null); });
 bind("tutBtn", function () { AudioSys.init(); AudioSys.sfx("tap"); tutorial(); });
 bind("gearBtn", function () { AudioSys.init(); AudioSys.music("title"); AudioSys.sfx("tap"); openSettings("start"); });
 bind("muteBtn", function () { AudioSys.init(); AudioSys.toggleMute(); AudioSys.music("title"); muteLabels(); });

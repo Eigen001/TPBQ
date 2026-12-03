@@ -228,6 +228,119 @@ var AudioSys = (function () {
       ]
     });
   })();
+
+  /* ----- v2.0: more tunes. Each style gets a menu track, an HQ track, a Bazaar track, a second gameplay loop that alternates with the
+     first one between solar systems, and a darker, faster Anomalous Quadrant loop. ----- */
+  function composeLong(def) { // pad a short song to at least ~40 s with repeats whose per-bar patterns are rotated, so the repeat isn't identical
+    var bars = 0; def.sections.forEach(function (x) { bars += x.ch.length; });
+    var secs = def.sections.slice(), i = 0;
+    function rot(p) { return Array.isArray(p) && Array.isArray(p[0]) ? p.slice(1).concat([p[0]]) : p; }
+    while (bars * 16 * 60 / def.bpm / 4 < 40 && i < 40) {
+      var src = def.sections[i % def.sections.length]; secs.push({ ch: src.ch, p: src.p.map(rot), d: src.d.slice(1).concat([src.d[0]]) }); bars += src.ch.length; i++;
+    }
+    def.sections = secs; return compose(def);
+  }
+  var Bb = [46, "M"], Dmaj = [50, "M"], B7 = [47, "7"], G7 = [55, "7"], A7m = [57, "7"], Dm7 = [50, "m7"], Em7b = [52, "m7"], Am7b = [57, "m7"], CM7b = [48, "M7"], FM7 = [53, "M7"], C7 = [48, "7"], E7b = [52, "7"];
+  var SONGS = { chip: { game: STYLES.chip }, wave: { game: STYLES.wave }, funk: { game: STYLES.funk } };
+  (function () { // CHIPTUNE
+    var MA = [0, 2, 2, 2, 3, 2, 4, 4, 2, 6, 3, 2, 8, 2, 4, 12, 1, 2, 14, 2, 2], MB = [0, 4, 1, 1, 3, 1, 2, 2, 2, 4, 1, 2, 6, 2, 2, 8, 3, 3, 11, 2, 1, 12, 1, 4];
+    var MC = [0, 0, 2, 2, 1, 2, 4, 2, 2, 6, 3, 2, 8, 4, 6, 14, 3, 2], MD = [0, 5, 2, 2, 4, 2, 4, 3, 2, 6, 2, 2, 8, 1, 2, 10, 2, 2, 12, 0, 4], ME = [0, 2, 6, 6, 1, 2, 8, 0, 8];
+    var MF = [0, 4, 1, 1, 4, 1, 2, 3, 1, 3, 2, 1, 4, 3, 2, 6, 4, 2, 8, 5, 3, 11, 4, 1, 12, 3, 2, 14, 2, 2], MG = [0, 0, 1, 2, 2, 1, 4, 4, 1, 6, 2, 1, 8, 0, 1, 10, 2, 1, 12, 4, 2, 14, 5, 2];
+    var BA = [0, 0, 2, 4, 7, 2, 8, 0, 2, 12, 7, 2], BB = r16([0, 0, 12, 0, 0, 12, 0, 7, 0, 0, 12, 0, 0, 12, 7, 12]), BC = [0, 0, 4, 4, 0, 2, 6, 12, 2, 8, 0, 4, 12, 7, 4], BD = [0, 0, 1, 2, 0, 1, 4, 12, 1, 6, 0, 1, 8, 0, 1, 10, 12, 1, 12, 0, 1, 14, 10, 1];
+    var AA = r16([0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3]), AB = r16([2, 1, 0, 1, 2, 3, 2, 1, 2, 1, 0, 1, 2, 3, 4, 3]), AC = [0, 0, 2, 4, 1, 2, 8, 2, 2, 12, 1, 2];
+    var D1 = "k---h---s---h---", D2 = "k-h-s-h-k-h-s-hh", D3 = "k-hhs-hhk-khs-hh", DF = "k-hhs-hhkkhsssss", DB = "kkh-skh-kkhks-ss", DQ = "k-------h-------", DS = "k--hs--hk-h-s--h";
+    var tr = [["clead", "t", 12, 0.85], ["cbass", "s", -12, 0.9], ["carp", "t", 0, 0.6]];
+    SONGS.chip.title = composeLong({ bpm: 124, kit: "chip", tracks: tr, sections: [ // "Welcome Aboard"
+      { ch: [C, Am, F, Gc], p: [null, BA, AA], d: [DQ, DQ, D1, D1] },
+      { ch: [C, Am, F, Gc], p: [[MA, MB, MA, ME], BA, AA], d: [D1, D1, D1, DF] },
+      { ch: [F, Gc, Em, Am], p: [[MC, MD, MC, ME], BC, AB], d: [D2, D2, D2, DF] },
+      { ch: [C, Am, F, Gc], p: [[MA, MB, MF, ME], BA, AA], d: [D1, D1, D1, DF] },
+      { ch: [Dm, Gc, C, C], p: [[MD, MG, MA, ME], BC, AC], d: [DS, DS, D1, DQ] }] });
+    SONGS.chip.hq = composeLong({ bpm: 104, kit: "chip", swing: 0.08, tracks: tr, sections: [ // "Board Meeting"
+      { ch: [Dm, Gc, C, Am], p: [null, BC, AA], d: [DQ, DQ, DQ, DQ] },
+      { ch: [Dm, Gc, C, Am], p: [[MC, ME, MD, ME], BC, AA], d: [D1, D1, D1, D1] },
+      { ch: [F, C, Gc, Gc], p: [[MA, MC, MB, ME], BA, AB], d: [DS, DS, DS, D1] },
+      { ch: [Dm, Gc, C, Am], p: [[MG, ME, MC, ME], BC, AC], d: [D1, D1, DQ, DQ] }] });
+    SONGS.chip.bazaar = composeLong({ bpm: 142, kit: "chip", swing: 0.12, tracks: tr, sections: [ // "Zorgle's Jingle"
+      { ch: [C, F, C, Gc], p: [[MF, MG, MF, ME], BB, AA], d: [D2, D2, D2, DF] },
+      { ch: [Am, F, Gc, C], p: [[MB, MA, MB, ME], BD, AB], d: [D3, D3, D3, DF] },
+      { ch: [F, F, C, C], p: [[MD, ME, MC, ME], BA, AC], d: [DS, DS, D2, D2] },
+      { ch: [C, F, Gc, C], p: [[MF, MG, MA, ME], BB, AA], d: [D2, D2, D3, DF] }] });
+    SONGS.chip.game2 = composeLong({ bpm: 150, kit: "chip", tracks: tr, sections: [ // "Overnight Shift"
+      { ch: [Dm, Bb, C, Am], p: [[MB, MF, MB, ME], BD, null], d: [D3, D3, D3, DF] },
+      { ch: [Dm, Bb, C, Am], p: [[MF, MG, MF, MD], BD, AA], d: [D3, D3, D3, DF] },
+      { ch: [Bb, C, Dm, Dm], p: [[MC, MA, MC, ME], BB, AB], d: [D2, D2, D3, DF] },
+      { ch: [Gc, Am, Bb, C], p: [[MD, MB, MG, MF], BD, AB], d: [D3, D3, D3, DF] },
+      { ch: [Dm, Bb, C, Am], p: [null, BD, AA], d: [DS, DS, DS, DB] },
+      { ch: [Dm, Bb, C, Am], p: [[MF, MB, MF, ME], BD, AC], d: [D3, D3, D3, DF] }] });
+    SONGS.chip.boss = composeLong({ bpm: 168, kit: "chip", tracks: tr, sections: [ // "Anomaly"
+      { ch: [Em, C, Dmaj, B7], p: [[MB, MB, MF, MD], BD, AA], d: [DB, DB, DB, DF] },
+      { ch: [Em, C, Am, B7], p: [[MF, MG, MF, ME], BD, AB], d: [DB, DB, D3, DF] },
+      { ch: [C, Dmaj, Em, Em], p: [[MD, MC, MB, MB], BB, AA], d: [D3, D3, DB, DF] },
+      { ch: [Am, B7, Em, B7], p: [[MG, MF, MB, ME], BD, AC], d: [DB, DB, DB, DF] }] });
+  })();
+  (function () { // SYNTHWAVE
+    var PB = r16([0, 0, 12, 0, 0, 0, 12, 0, 0, 0, 12, 0, 0, 0, 12, 0]), PB2 = [0, 0, 4, 4, 0, 2, 6, 12, 2, 8, 0, 4, 12, 7, 4], PB3 = r16([0, 12, 0, 12, 0, 12, 0, 12, 0, 12, 0, 12, 0, 12, 7, 12]);
+    var PAD = [0, [0, 1, 2], 16], PAD2 = [0, [0, 1, 2], 8, 8, [1, 2, 3], 8];
+    var A1 = r16([0, 1, 2, 4, 2, 1, 0, 1, 0, 1, 2, 4, 2, 1, 0, 1]), A2 = r16([4, 2, 1, 0, 4, 2, 1, 0, 5, 4, 2, 1, 5, 4, 2, 1]), A3 = [0, 2, 2, 4, 1, 2, 8, 2, 2, 12, 3, 4];
+    var N1 = [0, 2, 6, 6, 3, 2, 8, 4, 8], N2 = [0, 4, 4, 4, 3, 4, 8, 2, 8], N3 = [0, 1, 2, 2, 2, 2, 4, 3, 4, 8, 4, 6, 14, 3, 2], N4 = [0, 5, 3, 3, 4, 3, 6, 2, 4, 10, 1, 6], N5 = [0, 2, 12, 12, 1, 4];
+    var DQ = "k-------k-----h-", D1 = "k-h-K-h-k-h-K-ho", DF = "k-h-K-h-k-h-KhKK", DH = "k-h-h-h-k-h-h-ho", DD = "k-hhK-hhk-hhK-hK";
+    var tr = [["wbass", "s", -12, 0.7], ["wpad", "c", 0, 0.95], ["warp", "t", 12, 0.7], ["wlead", "t", 12, 0.9]];
+    SONGS.wave.title = composeLong({ bpm: 98, kit: "wave", tracks: tr, sections: [
+      { ch: [F, C, Dm, Bb], p: [PB, PAD, null, null], d: [DQ, DQ, DQ, DH] },
+      { ch: [F, C, Dm, Bb], p: [PB, PAD, A1, [N1, N2, N1, N5]], d: [DH, DH, DH, D1] },
+      { ch: [Dm, Bb, F, C], p: [PB2, PAD, A2, [N3, N4, N3, N5]], d: [D1, D1, D1, DF] },
+      { ch: [Bb, C, F, F], p: [PB, PAD2, A3, [N4, N2, N1, N5]], d: [DH, DH, DQ, DQ] }] });
+    SONGS.wave.hq = composeLong({ bpm: 88, kit: "wave", tracks: tr, sections: [
+      { ch: [Am, F, C, Gc], p: [PB, PAD, null, null], d: [DQ, DQ, DQ, DQ] },
+      { ch: [Am, F, C, Gc], p: [PB, PAD, A3, [N2, N5, N1, N5]], d: [DQ, DH, DQ, DH] },
+      { ch: [F, Gc, Em, Am], p: [PB2, PAD2, A1, [N3, N5, N4, N5]], d: [DH, DH, DH, DH] }] });
+    SONGS.wave.bazaar = composeLong({ bpm: 114, kit: "wave", swing: 0.08, tracks: tr, sections: [
+      { ch: [C, Am, F, Gc], p: [PB3, PAD2, A1, [N3, N1, N3, N5]], d: [D1, D1, D1, DF] },
+      { ch: [F, Gc, C, Am], p: [PB2, PAD, A2, [N4, N2, N4, N5]], d: [DD, DD, D1, DF] },
+      { ch: [C, Am, F, Gc], p: [PB3, PAD2, A3, [N1, N3, N2, N5]], d: [D1, D1, DH, DF] }] });
+    SONGS.wave.game2 = composeLong({ bpm: 114, kit: "wave", tracks: tr, sections: [
+      { ch: [Dm, Bb, F, C], p: [PB3, PAD, A1, null], d: [DH, DH, DH, D1] },
+      { ch: [Dm, Bb, F, C], p: [PB3, PAD, A1, [N3, N4, N3, N5]], d: [D1, D1, D1, DF] },
+      { ch: [Bb, C, Am, Dm], p: [PB2, PAD2, A2, [N1, N2, N4, N5]], d: [DD, DD, D1, DF] },
+      { ch: [Gc, Am, Bb, C], p: [PB, PAD, A3, [N4, N3, N2, N5]], d: [D1, D1, DD, DF] },
+      { ch: [Dm, Bb, F, C], p: [PB3, PAD, A2, [N3, N1, N3, N5]], d: [D1, D1, D1, DF] }] });
+    SONGS.wave.boss = composeLong({ bpm: 126, kit: "wave", tracks: tr, sections: [
+      { ch: [Em, C, Am, B7], p: [PB3, PAD, A2, [N4, N4, N3, N5]], d: [DD, DD, DD, DF] },
+      { ch: [Em, C, Dmaj, B7], p: [PB3, PAD2, A1, [N3, N1, N4, N2]], d: [DD, DD, DD, DF] },
+      { ch: [C, Dmaj, Em, Em], p: [PB2, PAD, A3, [N2, N4, N5, N5]], d: [D1, D1, DD, DF] }] });
+  })();
+  (function () { // 70s FUNK
+    var FB1 = [0, 0, 2, 3, 0, 1, 4, 12, 1, 6, 0, 1, 7, 10, 1, 8, 0, 2, 11, 7, 1, 12, 10, 1, 14, 12, 1, 15, 10, 1], FB2 = [0, 0, 1, 2, 0, 1, 3, 12, 1, 5, 10, 1, 6, 12, 1, 8, 0, 2, 10, 7, 1, 11, 10, 1, 12, 12, 1, 14, 10, 1, 15, 7, 1];
+    var FB3 = [0, 0, 3, 4, 7, 1, 6, 10, 2, 8, 12, 2, 11, 0, 1, 12, 10, 2, 14, 7, 2], FB4 = [0, 0, 6, 6, 7, 2, 8, 0, 4, 12, 5, 4], FB5 = [0, 0, 1, 1, 0, 1, 3, 0, 1, 4, 12, 1, 6, 0, 1, 7, 0, 1, 9, 7, 1, 10, 10, 2, 12, 0, 1, 13, 0, 1, 15, 12, 1];
+    var CL1 = [1, 2, 1, 2, 3, 1, 4, 2, 1, 6, 3, 1, 7, 2, 1, 9, 3, 1, 10, 4, 1, 12, 2, 1, 14, 3, 1, 15, 2, 1], CL3 = [2, 1, 1, 6, 2, 1, 10, 1, 1, 14, 2, 1], CL4 = [0, 3, 1, 3, 2, 1, 4, 3, 1, 7, 4, 1, 8, 3, 1, 11, 2, 1, 12, 3, 1, 14, 4, 1];
+    var BR1 = [0, [1, 2, 3], 1, 3, [1, 2, 3], 1, 10, [1, 2, 3], 2], BR3 = [0, [1, 2, 3, 4], 6, 8, [0, 1, 2, 3], 6], BR4 = [4, [1, 2, 3], 1, 6, [1, 2, 3], 1, 12, [2, 3, 4], 4];
+    var FL1 = [0, 4, 2, 3, 3, 1, 4, 4, 2, 7, 5, 1, 8, 4, 3, 12, 3, 2, 14, 2, 2], FL4 = [0, 2, 4, 4, 4, 4, 8, 3, 2, 10, 2, 2, 12, 1, 4], FL5 = [2, 5, 1, 3, 6, 1, 4, 5, 2, 6, 4, 2, 8, 3, 4, 12, 4, 4], FL6 = [0, 6, 1, 1, 5, 1, 2, 4, 1, 3, 3, 1, 4, 2, 2, 6, 4, 2, 8, 5, 8];
+    var D1 = "k-hhs-hkh-khs-ho", D3 = "kchcschkcckcschc", D4 = "kphps-pkh-kps-po", DF = "k-hhs-hkh-ksssss", DL = "k--h-hh-s--h-hh-", DS = "k-h-s-h-k-h-s-h-", DB = "kkhhs-hkkkhhsshs";
+    var tr = [["fbass", "s", -12, 0.8], ["clav", "t", 0, 0.55], ["brass", "c", 12, 0.8], ["flead", "t", 12, 0.85]];
+    SONGS.funk.title = composeLong({ bpm: 112, kit: "funk", swing: 0.1, tracks: tr, sections: [
+      { ch: [Am7b, Am7b, A7m, A7m], p: [[FB1, FB3, FB1, FB3], CL3, null, null], d: [DL, DL, DL, DS] },
+      { ch: [Am7b, Dm7, Am7b, E7b], p: [[FB1, FB2, FB1, FB4], CL1, [BR1, [], BR1, BR3], [FL1, FL4, FL1, FL6]], d: [D1, D1, D1, DF] },
+      { ch: [FM7, Em7b, Dm7, E7b], p: [[FB3, FB2, FB3, FB4], CL4, [BR4, BR1, BR4, BR3], [FL5, FL4, FL5, FL6]], d: [D3, D1, D3, DF] }] });
+    SONGS.funk.hq = composeLong({ bpm: 98, kit: "funk", swing: 0.12, tracks: tr, sections: [
+      { ch: [CM7b, Am7b, Dm7, G7], p: [[FB3, FB3, FB4, FB4], CL3, null, [FL4, [], FL6, []]], d: [DL, DL, DL, DL] },
+      { ch: [CM7b, Am7b, Dm7, G7], p: [[FB1, FB3, FB1, FB4], CL4, [BR3, [], BR3, []], [FL4, FL5, FL4, FL6]], d: [DS, DS, DS, DL] },
+      { ch: [FM7, Em7b, Dm7, G7], p: [[FB3, FB1, FB3, FB4], CL3, [[], BR3, [], BR3], [FL5, FL4, FL6, FL4]], d: [DL, DS, DL, DS] }] });
+    SONGS.funk.bazaar = composeLong({ bpm: 122, kit: "funk", swing: 0.14, tracks: tr, sections: [
+      { ch: [E7b, E7b, A7m, A7m], p: [[FB5, FB2, FB5, FB2], CL1, [BR1, BR4, BR1, BR4], [FL1, FL5, FL1, FL6]], d: [D4, D1, D4, DF] },
+      { ch: [E7b, A7m, B7, E7b], p: [[FB2, FB5, FB1, FB4], CL4, [BR4, BR1, BR3, BR3], [FL5, FL4, FL6, FL1]], d: [D3, D4, D3, DF] },
+      { ch: [A7m, A7m, E7b, E7b], p: [[FB3, FB3, FB5, FB5], CL3, null, [FL4, FL6, FL4, FL6]], d: [DL, DL, D1, DF] }] });
+    SONGS.funk.game2 = composeLong({ bpm: 132, kit: "funk", swing: 0.1, tracks: tr, sections: [
+      { ch: [Dm7, Dm7, G7, G7], p: [[FB5, FB2, FB5, FB2], CL1, null, null], d: [D1, D1, D1, DF] },
+      { ch: [Dm7, Dm7, G7, G7], p: [[FB5, FB2, FB5, FB1], CL4, [BR1, BR4, BR1, BR3], [FL1, FL5, FL1, FL6]], d: [D3, D1, D3, DF] },
+      { ch: [Em7b, A7m, Dm7, G7], p: [[FB1, FB3, FB2, FB4], CL1, [BR4, BR1, BR4, BR3], [FL5, FL4, FL5, FL6]], d: [D4, D4, D1, DF] },
+      { ch: [Dm7, Dm7, G7, G7], p: [FB4, CL3, null, null], d: [DL, DL, DS, DB] },
+      { ch: [FM7, Em7b, Dm7, A7m], p: [[FB5, FB5, FB2, FB1], CL4, [BR1, BR1, BR4, BR3], [FL1, FL6, FL5, FL6]], d: [D3, D1, D3, DF] }] });
+    SONGS.funk.boss = composeLong({ bpm: 142, kit: "funk", swing: 0.06, tracks: tr, sections: [
+      { ch: [Em7b, Em7b, C7, B7], p: [[FB5, FB5, FB2, FB1], CL1, [BR3, BR1, BR4, BR3], [FL6, FL5, FL6, FL1]], d: [DB, DB, DB, DF] },
+      { ch: [Em7b, A7m, C7, B7], p: [[FB2, FB5, FB2, FB4], CL4, [BR1, BR4, BR1, BR3], [FL5, FL6, FL5, FL4]], d: [D3, DB, D3, DF] },
+      { ch: [C7, B7, Em7b, Em7b], p: [[FB1, FB4, FB5, FB5], CL1, [BR3, BR3, BR4, BR1], [FL6, FL1, FL6, FL5]], d: [DB, DB, D4, DF] }] });
+  })();
   function schedStyle(sd, t) {
     var i, k, e;
     if (song.swing && step % 2 === 1) t += sd * song.swing;
@@ -250,13 +363,14 @@ var AudioSys = (function () {
       nextTime += sd; step++;
     }
   }
-  function music(name) { // name: "title" | "game" | "recap" | null, played in the selected style
+  function music(name) { // name: "title" (menu) | "hq" | "bazaar" | "game" | "game2" | "boss" | "recap" | null, played in the selected style
     if (!ctx) return;
     var key = name ? CONFIG.musicStyle + ":" + name : null;
     if (key === songName) return;
     songName = key; step = 0; tempoMul = 1; nextTime = ctx.currentTime + 0.08;
     if (!name) { song = null; return; }
-    song = STYLES[CONFIG.musicStyle] || STYLES.chip; songLite = name === "recap"; baseMul = name === "title" ? 0.92 : name === "recap" ? 0.86 : 1;
+    var set = SONGS[CONFIG.musicStyle] || SONGS.chip;
+    song = set[name === "recap" ? "game" : name] || set.game; songLite = name === "recap"; baseMul = name === "recap" ? 0.86 : 1;
   }
   function restyle() { var cur = songName ? songName.split(":")[1] : null; songName = "?"; music(cur); }
   function peak() { if (!ana) return 0; ana.getFloatTimeDomainData(anaBuf); var m = 0; for (var i = 0; i < anaBuf.length; i++) m = Math.max(m, Math.abs(anaBuf[i])); return m; }
@@ -323,7 +437,7 @@ var AudioSys = (function () {
   };
   function sfx(name, arg) { if (ctx && ctx.state === "running" && SFX[name]) try { SFX[name](ctx.currentTime + 0.005, arg); } catch (e) { } }
   return {
-    styles: STYLES,
+    styles: STYLES, songs: SONGS,
     loopSeconds: function (style) { var s = STYLES[style]; return s.bars * 16 * 60 / s.bpm / 4; },
     init: init, music: music, sfx: sfx, applyVolumes: applyVolumes, restyle: restyle, peak: peak,
     setTempo: function (m) { tempoMul = m; },
