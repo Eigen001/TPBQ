@@ -336,10 +336,20 @@ var AudioSys = (function () {
       { ch: [Em7b, A7m, Dm7, G7], p: [[FB1, FB3, FB2, FB4], CL1, [BR4, BR1, BR4, BR3], [FL5, FL4, FL5, FL6]], d: [D4, D4, D1, DF] },
       { ch: [Dm7, Dm7, G7, G7], p: [FB4, CL3, null, null], d: [DL, DL, DS, DB] },
       { ch: [FM7, Em7b, Dm7, A7m], p: [[FB5, FB5, FB2, FB1], CL4, [BR1, BR1, BR4, BR3], [FL1, FL6, FL5, FL6]], d: [D3, D1, D3, DF] }] });
-    SONGS.funk.boss = composeLong({ bpm: 142, kit: "funk", swing: 0.06, tracks: tr, sections: [
-      { ch: [Em7b, Em7b, C7, B7], p: [[FB5, FB5, FB2, FB1], CL1, [BR3, BR1, BR4, BR3], [FL6, FL5, FL6, FL1]], d: [DB, DB, DB, DF] },
-      { ch: [Em7b, A7m, C7, B7], p: [[FB2, FB5, FB2, FB4], CL4, [BR1, BR4, BR1, BR3], [FL5, FL6, FL5, FL4]], d: [D3, DB, D3, DF] },
-      { ch: [C7, B7, Em7b, Em7b], p: [[FB1, FB4, FB5, FB5], CL1, [BR3, BR3, BR4, BR1], [FL6, FL1, FL6, FL5]], d: [DB, DB, D4, DF] }] });
+    // v2.1 "Spy-Funk Chase": straight 16ths, a menacing minor bass riff, brass hits. Replaces the v2.0 boss funk.
+    (function () {
+      var Em7 = [52, "m7"], CM7 = [48, "M7"], B7 = [47, "7"];
+      var SR = [0, 0, 2, 2, 0, 1, 3, 3, 1, 4, 5, 2, 6, 6, 1, 7, 5, 1, 8, 3, 2, 10, 0, 2, 12, 12, 1, 14, 10, 2];
+      var SR2 = [0, 0, 2, 2, 0, 1, 3, 3, 1, 4, 5, 2, 6, 6, 1, 7, 7, 1, 8, 10, 2, 10, 7, 2, 12, 6, 2, 14, 5, 2];
+      var SC = [2, 1, 1, 3, 2, 1, 10, 1, 1, 11, 2, 1], SH = [0, [0, 1, 2], 2, 3, [0, 1, 2], 1, 14, [1, 2, 3], 2], SHL = [0, [0, 1, 2, 3], 4, 6, [1, 2, 3, 4], 2, 8, [0, 1, 2, 3], 8];
+      var SL1 = [0, 4, 4, 4, 5, 2, 6, 4, 2, 8, 3, 6, 14, 2, 2], SL2 = [0, 2, 2, 2, 3, 2, 4, 4, 2, 6, 5, 2, 8, 4, 8];
+      var DS = "k-hhs-hhk-hhs-hh", DSF = "k-hhs-hhk-kssshs", DSB = "k-k-s---k-k-s-ss";
+      var trS = [["fbass", "s", -12, 0.78], ["clav", "t", 0, 0.5], ["brass", "c", 12, 0.8], ["flead", "t", 12, 0.85]];
+      SONGS.funk.boss = composeLong({ bpm: 136, kit: "funk", swing: 0, tracks: trS, sections: [
+        { ch: [Em7, Em7, Em7, Em7], p: [[SR, SR, SR, SR2], SC, null, null], d: [DS, DS, DS, DSF] },
+        { ch: [Em7, Em7, CM7, B7], p: [[SR, SR, SR, SR2], SC, [SH, SH, SH, SHL], [SL1, SL2, SL1, SL2]], d: [DS, DS, DS, DSF] },
+        { ch: [CM7, B7, Em7, Em7], p: [[SR2, SR2, SR, SR], SC, [SHL, SHL, SH, SH], [SL2, SL1, SL2, SL1]], d: [DSB, DS, DSB, DSF] }] });
+    })();
   })();
   function schedStyle(sd, t) {
     var i, k, e;

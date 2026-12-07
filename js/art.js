@@ -395,7 +395,7 @@ var SUN_COLS = [["#e2472b", "#ff9a6a"], ["#f08a2b", "#ffc078"], ["#f2c53d", "#ff
 function makeSystem(results, rng, fancy) {
   return {
     name: systemName(rng), sun: { col: SUN_COLS[rng() < 0.06 ? 5 : randInt(rng, 0, 4)], rk: 0.18 + rng() * 0.22, style: fancy ? randInt(rng, 0, 3) : 0 },
-    planets: results.map(function (p, i) { return { pic: p.pic, mpics: p.moonPics || [], name: p.order.planet, grade: p.grade, speed: (0.45 + rng() * 0.4) / (1 + i * 0.3) * (rng() < 0.15 ? -1 : 1), phase: rng() * 6.283, x: 0, y: 0, r: 0 }; })
+    planets: results.map(function (p, i) { return { pic: p.pic, flat: p.flat, grid: p.grid, lit: {}, mpics: p.moonPics || [], name: p.order.planet, grade: p.grade, speed: (0.45 + rng() * 0.4) / (1 + i * 0.3) * (rng() < 0.15 ? -1 : 1), phase: rng() * 6.283, x: 0, y: 0, r: 0 }; })
   };
 }
 function drawSolar(cv, sys, t, sel) {
@@ -409,10 +409,15 @@ function drawSolar(cv, sys, t, sel) {
   for (i = 0; i < n; i++) { p = sys.planets[i]; p.rx = n === 1 ? (r0 + r1) / 2 : r0 + (r1 - r0) * i / (n - 1); x.beginPath(); x.ellipse(cx, cy, p.rx, p.rx * squash, 0, 0, 7); x.stroke(); }
   x.setLineDash([]);
   function planet(p, i) {
-    var a = p.phase + t * p.speed, s = Math.sin(a), R = 15 * (1 + 0.18 * s);
+    var a = p.phase + t * p.speed, s = Math.sin(a), R = 15 * (CONFIG.solarPlanetScale || 1) * (1 + 0.18 * s); // v2.1: review-screen planets 20% bigger
     p.x = cx + Math.cos(a) * p.rx; p.y = cy + s * p.rx * squash; p.r = R;
     if (i === sel) { x.strokeStyle = "#f2b33d"; x.lineWidth = 3; x.beginPath(); x.arc(p.x, p.y, R + 6, 0, 7); x.stroke(); }
-    if (p.pic) x.drawImage(p.pic, p.x - R, p.y - R, R * 2, R * 2);
+    var img = p.pic;
+    if (p.flat && p.grid && CONFIG.planetShade && CONFIG.planetShade !== "off") { // v2.1: the lit side turns to face the sun as it orbits
+      var dx = cx - p.x, dy = cy - p.y, b = ((Math.round(Math.atan2(dy, dx) / (Math.PI / 8)) % 16) + 16) % 16, ang = b * Math.PI / 8;
+      img = p.lit[b] || (p.lit[b] = Shade.lit(p.flat, p.grid, CONFIG.planetShade, Math.cos(ang), Math.sin(ang)));
+    }
+    if (img) x.drawImage(img, p.x - R, p.y - R, R * 2, R * 2);
     p.mpics.forEach(function (m, k) { var ma = t * 1.6 + k * 3.1, mr = R * 0.42, mx = p.x + Math.cos(ma) * (R + mr + 2), my = p.y + Math.sin(ma) * (R + mr + 2) * 0.6; x.drawImage(m, mx - mr, my - mr, mr * 2, mr * 2); });
     x.font = "700 10px " + ff; x.textAlign = "center"; x.fillStyle = cream; x.fillText(p.name, p.x, p.y + R + 11);
     x.fillStyle = cream; x.beginPath(); x.arc(p.x + R * 0.8, p.y - R * 0.8, 8, 0, 7); x.fill();
@@ -494,11 +499,22 @@ var STORE_ICONS = {
   sous: '<path d="M7 11a4 4 0 1 1 3-6.5A4 4 0 0 1 17 5a4 4 0 0 1 1 7.6V17H7z" fill="#f4e6c8"/><rect x="7" y="17" width="11" height="3.5" rx="1" fill="#e2622b"/>',
   bazaar: '<path d="M9 19.5h6l-3 4.5z" fill="#e2622b"/><path d="M10.6 19.5h2.8l-1.4 2.6z" fill="#f2b33d"/><path d="M5 8.5h14v6H5z" fill="#f4e6c8" stroke="#17383f" stroke-width=".9"/><path d="M4 3.5h16l-1 5H5z" fill="#e2622b" stroke="#17383f" stroke-width=".9" stroke-linejoin="round"/><path d="M8 3.5v5M12 3.5v5M16 3.5v5" stroke="#f4e6c8" stroke-width="1.3"/><path d="M11 10.5h2.4v4H11z" fill="#17383f"/><path d="M6.5 10.3h3v2.2h-3z" fill="#8ec4ea"/><path d="M1.5 14.5h21l-2 3.3h-17z" fill="#9aa6ae" stroke="#17383f" stroke-width=".9" stroke-linejoin="round"/><path d="M10 17.8h4v1.7h-4z" fill="#5b6870" stroke="#17383f" stroke-width=".7"/><circle cx="5" cy="16.1" r=".6" fill="#17383f"/><circle cx="19" cy="16.1" r=".6" fill="#17383f"/>',
   rainbow: '<path d="M2 18a10 10 0 0 1 20 0" stroke="#e2622b" stroke-width="2.4" fill="none"/><path d="M5 18a7 7 0 0 1 14 0" stroke="#f2b33d" stroke-width="2.4" fill="none"/><path d="M8 18a4 4 0 0 1 8 0" stroke="#46beba" stroke-width="2.4" fill="none"/><path d="M17 3l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z" fill="#f4e6c8"/>',
+  // v2.1 money items
+  savings: '<ellipse cx="12" cy="14" rx="8" ry="6" fill="#e98aa6" stroke="#17383f"/><rect x="9" y="6" width="6" height="2" fill="#17383f"/><circle cx="15.5" cy="12.5" r="1" fill="#17383f"/><path d="M7 19v2M16 19v2" stroke="#17383f" stroke-width="2"/><circle cx="12" cy="4" r="2.4" fill="#f2b33d" stroke="#17383f"/>',
+  options: '<rect x="3" y="3" width="18" height="18" rx="2" fill="#f4e6c8"/><path d="M5 17l4-5 3 3 6-8" stroke="#3aa7a3" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M15 7h3v3" stroke="#3aa7a3" stroke-width="2.4" fill="none"/>',
+  overtime: '<circle cx="12" cy="13" r="8" fill="#f4e6c8" stroke="#17383f"/><path d="M12 8v5h4" stroke="#e2622b" stroke-width="2.2" fill="none" stroke-linecap="round"/><path d="M4 4l3 2M20 4l-3 2" stroke="#f2b33d" stroke-width="2.2" stroke-linecap="round"/>',
+  lucky: '<circle cx="12" cy="12" r="9" fill="#f2b33d" stroke="#17383f"/><path d="M12 6l1.6 3.6 3.9.4-2.9 2.6.8 3.9L12 14.6 8.6 16.5l.8-3.9L6.5 10l3.9-.4z" fill="#fff6d0" stroke="#17383f" stroke-width=".8"/>',
+  premium: '<rect x="4" y="6" width="16" height="12" rx="2" fill="#3aa7a3" stroke="#17383f"/><path d="M8 9l2 6 2-6 2 6 2-6" stroke="#f4e6c8" stroke-width="1.6" fill="none"/><circle cx="19" cy="6" r="3" fill="#f2b33d" stroke="#17383f"/>',
+  streak: '<path d="M12 2c1 4 6 6 6 12a6 6 0 0 1-12 0c0-3 2-5 3-6 0 2 1 3 2 3 0-3-1-6 1-9z" fill="#e2622b" stroke="#17383f"/><path d="M12 12c1 2 3 3 3 5a3 3 0 0 1-6 0c0-1 1-2 1-2 0 1 1 1 1 1 0-2 0-3 1-4z" fill="#f2b33d"/>',
   shop: '<path d="M3 10h18v11H3z" fill="#f4e6c8"/><path d="M2 4h20l-1 6H3z" fill="#e2622b"/><path d="M7 4v6M12 4v6M17 4v6" stroke="#f4e6c8" stroke-width="1.4"/><path d="M10 21v-6h4v6" fill="#17383f"/>'
 };
-function storeIcon(id) { return '<svg viewBox="0 0 24 24">' + (STORE_ICONS[id] || STORE_ICONS.shop) + "</svg>"; }
+var HANDSHAKE_SVG = '<path d="M2 11l4-4 4 2 3-2 4 1 5 4-3 3-2-1-4 4c-1 1-2 1-3 0l-5-4-2 1z" fill="#f4e6c8" stroke="#17383f" stroke-width="1.2" stroke-linejoin="round"/><path d="M10 9l-2 3c1 1 2 1 3 0l2-2M13 14l2 2M11 15l2 2M9 16l1.5 1.5" stroke="#17383f" stroke-width="1.1" fill="none" stroke-linecap="round"/>';
+function storeIcon(id) {
+  if (id && id.indexOf("union") === 0) { var t = +id.slice(5), u = /url\(([^)]*)\)/.exec(chip(t)); return '<span class="uicon"><span class="uchip" style="background-image:url(' + (u ? u[1] : "") + ')"></span><svg viewBox="0 0 24 24">' + HANDSHAKE_SVG + "</svg></span>"; } // v2.1: the terrain chip with a handshake
+  return '<svg viewBox="0 0 24 24">' + (STORE_ICONS[id] || STORE_ICONS.shop) + "</svg>";
+}
 var GAL_COL = { home: ["#3aa7a3", "#f4e6c8"], "bot:hot": ["#e2622b", "#f2b33d"], "bot:chill": ["#8ec4ea", "#ffffff"], "bot:low": ["#2e6ebe", "#46beba"], "bot:high": ["#b8452c", "#f4dca0"],
-  "shapes:basic": ["#f2b33d", "#f4e6c8"], "shapes:suits": ["#d65430", "#f4e6c8"], "shapes:long": ["#a06be0", "#f4e6c8"], size: ["#84ba54", "#f4e6c8"], recipes: ["#5fc9b5", "#f2b33d"] };
+  "shapes:basic": ["#f2b33d", "#f4e6c8"], "shapes:geometric": ["#3aa7a3", "#f4e6c8"], "shapes:royal": ["#d65430", "#f2b33d"], "shapes:sharp": ["#a06be0", "#f4e6c8"], size: ["#84ba54", "#f4e6c8"], recipes: ["#5fc9b5", "#f2b33d"] };
 function drawGalaxyArt(c, info) { // a spiral galaxy in the complication's colours
   var w = c.clientWidth || 300, h = c.clientHeight || 120, d = L.dpr, x = c.getContext("2d"), r = makeRng(77 + info.g * 13 + (info.comp || "").length), k, a;
   c.width = Math.round(w * d); c.height = Math.round(h * d); x.scale(d, d);

@@ -8,6 +8,7 @@ function loadMeta() {
   if (m && typeof m === "object") Object.keys(d).forEach(function (k) { if (typeof m[k] === typeof d[k] && m[k] !== null) d[k] = m[k]; });
   if (d.hq.well2) { delete d.hq.well2; d.stock += 10; saveJSON("tpbq_meta", d); } // v1.3 removed the 2-wells unlock: refund it
   if (!Array.isArray(d.pendingTwists)) d.pendingTwists = []; if (!Array.isArray(d.pendingBases)) d.pendingBases = []; if (!d.cos || typeof d.cos !== "object") d.cos = {};
+  migrateSetKeys(d); // v2.1: SUITS became ROYAL
   return d;
 }
 var META = loadMeta();
@@ -80,7 +81,7 @@ function paletteIds() { return basesOf(round ? round.owned : null).concat([0]); 
 /* ----- planet = squares, drawn as three stacked layers: base (empty squares) / paint (one tile per square,
    straight from the scoring grid) / over (grid lines + outline). A square's pixels change only when its terrain changes.
    The square size is constant, so a smaller planet simply has fewer squares. ----- */
-var baseC = document.createElement("canvas"), overC = document.createElement("canvas"), LY = null;
+var baseC = document.createElement("canvas"), overC = document.createElement("canvas"), shadeC = null, LY = null;
 function outlineCol() { var i = META.hq.outline ? META.cos.outline | 0 : 0; return OUTLINES[i] || OUTLINES[0]; }
 function planetScale() { // v2.0: shrink the planet a little when its moons need room beside it
   if (!round || !round.moons || !round.moons.length) return 1;
@@ -114,6 +115,7 @@ function buildLayers() {
   drawBaseOver(baseC.getContext("2d"), overC.getContext("2d"), g, S);
   var f = $("fog"); f.width = f.height = N; f.style.display = round.mod.fog ? "block" : "none";
   var sm = $("seam"); if (sm) { sm.width = sm.height = N; }
+  shadeC = Shade.layer(g, S, CONFIG.planetShade); planetEl.style.filter = Shade.dropShadow(CONFIG.planetShade); // v2.1: make the planet read as round
   paintCells(null, g.cells);
   buildMoons();
 }
@@ -127,7 +129,8 @@ function buildMoons() {
   round.moons.forEach(function (m, k) {
     var G = m.grid.G, N = G * S, el = document.createElement("div"), cv = mkc(N); el.className = "moon";
     cv.style.width = cv.style.height = (N / L.dpr) + "px"; el.appendChild(cv);
-    var v = { m: m, k: k, el: el, cv: cv, css: N / L.dpr, S: S, N: N, base: mkc(N), over: mkc(N), paint: mkc(N), card: document.createElement("div") };
+    var v = { m: m, k: k, el: el, cv: cv, css: N / L.dpr, S: S, N: N, base: mkc(N), over: mkc(N), paint: mkc(N), shade: Shade.layer(m.grid, S, CONFIG.planetShade), card: document.createElement("div") };
+    cv.style.filter = Shade.dropShadow(CONFIG.planetShade);
     drawBaseOver(v.base.getContext("2d"), v.over.getContext("2d"), m.grid, S);
     v.card.className = "mcard"; $("mid").appendChild(el); $("mid").appendChild(v.card); moonViews.push(v);
     moonCard(v); paintMoon(v, null); composeMoon(v);
@@ -139,15 +142,15 @@ function buildMoons() {
   setWrapTransform(); positionMoons();
 }
 function moonCard(v) {
-  v.card.innerHTML = "<b>MOON " + (v.k + 1) + "</b>" + v.m.order.slots.map(function (s) { return '<div class="ml">' + chip(s.terrain) + '<span class="mn">' + TERRAINS[s.terrain].name + '</span><span class="mp">' + (hiddenShown ? "??" : s.pct) + "%</span></div>"; }).join("");
+  v.card.innerHTML = "<b>" + (v.m.order.name ? v.m.order.name.toUpperCase() : "MOON " + (v.k + 1)) + "</b>" + v.m.order.slots.map(function (s) { return '<div class="ml">' + chip(s.terrain) + '<span class="mn">' + TERRAINS[s.terrain].name + '</span><span class="mp">' + (hiddenShown ? "??" : s.pct) + "%</span></div>"; }).join("");
 }
 function paintMoon(v, list, cells) {
   var G = v.m.grid.G, S = v.S, x = v.paint.getContext("2d"), cs = cells || v.m.grid.cells, n = list ? list.length : cs.length, k, i, id, px, py;
   if (!list) x.clearRect(0, 0, v.N, v.N);
   for (k = 0; k < n; k++) { i = list ? list[k] : k; id = cs[i]; px = (i % G) * S; py = ((i / G) | 0) * S; if (list) x.clearRect(px, py, S, S); if (id) texDraw(x, id, px, py, S, S, px, py, S, S); }
 }
-function composeMoon(v) { var c = v.cv.getContext("2d"); c.clearRect(0, 0, v.N, v.N); c.drawImage(v.base, 0, 0); c.drawImage(v.paint, 0, 0); c.drawImage(v.over, 0, 0); }
-function snapMoon(v) { var c = document.createElement("canvas"), px = Math.round(56 * L.dpr); c.width = c.height = px; var x = c.getContext("2d"); x.drawImage(v.base, 0, 0, px, px); x.drawImage(v.paint, 0, 0, px, px); x.drawImage(v.over, 0, 0, px, px); return c; }
+function composeMoon(v) { var c = v.cv.getContext("2d"); c.clearRect(0, 0, v.N, v.N); c.drawImage(v.base, 0, 0); c.drawImage(v.paint, 0, 0); c.drawImage(v.shade, 0, 0); c.drawImage(v.over, 0, 0); }
+function snapMoon(v) { var c = document.createElement("canvas"), px = Math.round(56 * L.dpr); c.width = c.height = px; var x = c.getContext("2d"); x.drawImage(v.base, 0, 0, px, px); x.drawImage(v.paint, 0, 0, px, px); x.drawImage(Shade.layer(v.m.grid, v.S, CONFIG.planetShade, undefined, undefined, "review"), 0, 0, px, px); x.drawImage(v.over, 0, 0, px, px); return c; }
 function setWrapTransform() { wrapEl.style.transform = "translate(" + (shiftX + (slip ? slip.x : 0)) + "px," + (shiftY + (slip ? slip.y : 0)) + "px)" + (spinAng ? " rotate(" + spinAng + "deg)" : ""); }
 function clampv(v, a, b) { return Math.max(a, Math.min(b, v)); }
 function positionMoons() {
@@ -194,10 +197,12 @@ function paintCells(list, cells) { // list = changed square indices, or null to 
     texDraw(x, id, px, py, S, S, px, py, S, S);
   }
 }
-function composeTo(ctx, px) {
-  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, px, px);
-  ctx.drawImage(baseC, 0, 0, px, px); ctx.drawImage(paintC, 0, 0, px, px); ctx.drawImage(overC, 0, 0, px, px);
+function composeTo(ctx, px, shade) {
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, px, px); shade = shade || shadeC;
+  ctx.drawImage(baseC, 0, 0, px, px); ctx.drawImage(paintC, 0, 0, px, px); if (shade && !flatPass) ctx.drawImage(shade, 0, 0, px, px); ctx.drawImage(overC, 0, 0, px, px);
 }
+var flatPass = false;
+function snapshotFlat() { flatPass = true; var c = snapshot(); flatPass = false; return c; } // unshaded, for the solar system to light from the sun
 function showPct() {
   var cn = countGrid(round.grid), tot = round.grid.total - cn[0];
   $("debug").textContent = round.queue[0].slots.map(function (s) { return TERRAINS[s.terrain].name.slice(0, 4) + " " + pctOf(cn[s.terrain], tot) + "%"; }).join("  ");
@@ -206,9 +211,9 @@ function renderPlanet() {
   composeTo(pctx, LY.N); drawSeams();
   if (CONFIG.debugLivePct) showPct(); else if (peekUntil < 0) $("debug").textContent = "";
 }
-function snapshot() {
+function snapshot(grid) { // the finished planet for the review screen, shaded at full "review" strength. grid = that planet's own grid
   var c = document.createElement("canvas"), px = Math.round(110 * L.dpr); c.width = c.height = px;
-  composeTo(c.getContext("2d"), px); return c;
+  composeTo(c.getContext("2d"), px, flatPass ? null : Shade.layer(grid || round.grid, LY.S, CONFIG.planetShade, undefined, undefined, "review")); return c;
 }
 function drawFog(now) { // boss "fog": the planet is hidden except near where the finger has just been
   var f = $("fog"), x = f.getContext("2d"), N = LY.N, S = LY.S, fade = CONFIG.fogFadeSec, R = brushRad(round) * CONFIG.fogRadiusMul * S, k;
@@ -275,7 +280,7 @@ function buildPalette() {
   var h = $("hand"), d = L.dpr, pal = CONFIG.paletteLayout, ids = paletteIds(), big = !nWells(); h.innerHTML = ""; h.className = "grid pal" + pal.toUpperCase();
   $("bottom").className = "pal" + pal.toUpperCase();
   ids.forEach(function (id) {
-    var wide = id === 0 && big && (ids.length - 1) % 4 !== 3; // no well yet: ERASE gets a big double-width tile
+    var wide = false; // v2.1: ERASE is always one tile wide, so it never moves or stretches between galaxies
     var s = document.createElement("div"); s.className = "tile" + (id === 0 ? " tool" + (wide ? " bigerase" : "") : ""); s.style.width = (wide ? L.hw * 2 + 8 : L.hw) + "px"; s.style.height = L.hh + "px"; s.setAttribute("data-id", id);
     var c = tileCanvas(s, wide ? L.hw * 2 + 8 : 0), x = c.getContext("2d"); x.setTransform(d, 0, 0, d, c.width / 2, c.height / 2);
     if (pal === "c" && id) { x.beginPath(); x.arc(0, 0, c._aw / 2, 0, 7); x.clip(); texDraw(x, id, 0, 0, 120, 120, -c._aw / 2, -c._aw / 2, c._aw, c._aw); }
@@ -331,7 +336,7 @@ function pressBot(b) {
   var w = brushWell !== null ? brushWell : lastWell, now = wellBot(wells[w], b, round.owned), el = $("bot_" + b);
   el.classList.remove("pulse"); void el.offsetWidth; el.classList.add("pulse");
   if (!now) { AudioSys.sfx("bonk"); Haptic.error(); if (!wells[w]) wellHint(); return; }
-  wells[w] = now; lastWell = w; wellPulse(w); AudioSys.sfx("coin"); Haptic.confirm(); refreshWells(); refreshBrushUI();
+  wells[w] = now; lastWell = w; brushWell = w; wellPulse(w); AudioSys.sfx("coin"); Haptic.confirm(); refreshWells(); refreshBrushUI(); // v2.1: the brush jumps to the well, ready to paint the new terrain
 }
 function wellAt(x, y) {
   for (var w = 0; w < nWells(); w++) { var el = $("well" + w); if (!el) continue; var r = el.getBoundingClientRect(); if (x >= r.left - 12 && x <= r.right + 12 && y >= r.top - 20 && y <= r.bottom + 14) return w; }
@@ -414,7 +419,7 @@ function openQuit() {
 }
 function updateHud() {
   if (spec.practice) { $("hudL").textContent = "PRACTICE - NO CLOCK"; $("hudR").textContent = ""; }
-  else if (spec.story) { $("hudL").textContent = "G" + (spec.g + 1) + " - " + (spec.boss ? "ANOMALY" : "SS" + (spec.l + 1)) + " - TARGET " + spec.quota + "\u2605"; $("hudR").textContent = round.points + "\u2605"; }
+  else if (spec.story) { $("hudL").textContent = (spec.boss ? "ANOMALY" : ssShort(spec)) + " - TARGET " + spec.quota + "\u2605"; /* v2.1: the system's name */ $("hudR").textContent = round.points + "\u2605"; }
   else { $("hudL").textContent = "ARCADE"; $("hudR").textContent = round.results.length + " SHIPPED"; }
 }
 
@@ -595,7 +600,7 @@ function afterPaint(changed, v) { // redraw changed squares; ship the planet (an
   if (v) { paintMoon(v, changed); composeMoon(v); } else paintCells(changed, round.grid.cells);
   var fin = paintFinishIfDone(round);
   if (fin) { // finished: ship it (no grade until the review) and bring in the next customer's planet
-    paintCells(null, fin.cells); renderPlanet(); fin.pic = snapshot(); flyOff(fin.pic);
+    paintCells(null, fin.cells); renderPlanet(); fin.pic = snapshot(fin.grid); fin.flat = snapshotFlat(); flyOff(fin.pic);
     fin.moonPics = moonViews.map(function (mv, k) { if (fin.moons[k]) paintMoon(mv, null, fin.moons[k].cells); composeMoon(mv); return snapMoon(mv); });
     paint = null;
     Haptic.confirm();
@@ -704,8 +709,11 @@ function spinGrade(final, gi, done) { // slot-machine reels: the overall grade a
 function showResults() {
   var sum = summarizeRound(round), body = $("recapBody"), html = "", res = null, lvl = "", best = false, prac = !!spec.practice;
   sys = makeSystem(round.results, makeRng(newSeed()), !!META.hq.suns); solarT = 0; solarSel = -1; stockEarned = 0;
+  if (spec.story && RUN) { var sn = systemNameFor(RUN, RUN.level); if (sn) sys.name = sn; } // v2.1: the review shows the same name the map did
   var extras = [(sum.bonus >= 0 ? "+" : "&minus;") + Math.abs(sum.bonus) + (sum.bonus >= 0 ? " grade bonus" : " grade penalty")];
   if (sum.steady) extras.push("+" + sum.steady + " steady payout"); if (sum.tips) extras.push("+" + sum.tips + " in tips"); if (sum.loyalty) extras.push("+" + sum.loyalty + " loyalty card");
+  var EXN = { streak: "hot streak", overtime: "overtime pay", lucky: "lucky coin", premium: "premium paint", union: "union agreements" }; // v2.1
+  Object.keys(sum.extras || {}).forEach(function (k) { if (sum.extras[k]) extras.push("+" + sum.extras[k] + " " + EXN[k]); });
   var credits = "Jobs paid " + mc(sum.payments) + (sum.t2 ? " (" + sum.t2 + " of that came from multipliers)" : "") + ", " + extras.join(", ") + ".";
   var reel = '<div class="og">OVERALL GRADE <b id="ogReel" class="reel">?</b></div>';
   if (spec.story) {
@@ -752,7 +760,7 @@ function showResults() {
       var sc = document.createElement("div"); sc.className = "msub";
       if (p.moonPics && p.moonPics[k]) { var mcv = miniPlanet(p.moonPics[k]); mcv.style.width = mcv.style.height = "40px"; sc.appendChild(mcv); }
       var tx = document.createElement("div"); tx.className = "mt";
-      tx.innerHTML = "<b>MOON " + (k + 1) + "</b> " + m.rows.map(function (r) { return '<span style="color:' + TCOL[r.terrain] + '">' + tname(r.terrain) + "</span> " + r.target + "% / " + r.actual + "%"; }).join(", ") + "<br>" + (m.good ? "Graded " + m.grade + ", so it adds +0.5x to the pay." : "Graded " + m.grade + ". Below a C, so no bonus.");
+      tx.innerHTML = "<b>" + (p.order.moons && p.order.moons[k] && p.order.moons[k].name ? p.order.moons[k].name.toUpperCase() : "MOON " + (k + 1)) + "</b> " + m.rows.map(function (r) { return '<span style="color:' + TCOL[r.terrain] + '">' + tname(r.terrain) + "</span> " + r.target + "% / " + r.actual + "%"; }).join(", ") + "<br>" + (m.good ? "Graded " + m.grade + ", so it adds +0.5x to the pay." : "Graded " + m.grade + ". Below a C, so no bonus.");
       sc.appendChild(tx); var mg = document.createElement("div"); mg.className = "mg"; mg.textContent = m.grade; sc.appendChild(mg); w.appendChild(sc);
     });
     var g = document.createElement("div"); g.className = "pg"; g.innerHTML = p.grade + "<small>GRADE</small>"; el.appendChild(g);
@@ -838,11 +846,45 @@ function wellArt(el, a, b, out) { // little "A + B -> well" picture
   x.save(); x.translate(190, 46); drawWell(x, out, 40, 60); x.restore();
   el.appendChild(c);
 }
-function botSlide(b) {
-  var rec = BOT_RECIPES[b], lines = Object.keys(rec).map(function (k) { return recipeLine(+k, BOT_NAMES[b], rec[k]); }).join("");
-  var notes = Object.keys(rec).filter(function (k) { return +k > 6; }).map(function (k) { var rc = recipeFor(+k); return "<br>You make " + TERRAINS[k].name + " first: " + recipeText(+k) + "."; }).join("");
-  return { h: BOT_NAMES[b].toUpperCase() + " UNLOCKED", html: lines + '<p>Drag a terrain into your <b>WELL</b> and tap the ' + BOT_NAMES[b] + ' in the planet\'s corner. Then tap the well and paint with what comes out. If the bot has no recipe for what\'s in the well, nothing happens.' + notes + "</p>",
-    draw: function (el) { var s = document.createElement("div"); s.className = "bigbot"; s.style.color = BOT_COL[b]; s.style.borderColor = BOT_COL[b]; s.innerHTML = botSVG(b); el.appendChild(s); var k = +Object.keys(rec)[0]; wellArt(el, k, null, rec[k]); } };
+function recipeCard(el, b, a, out) { // v2.1: input card -> bot badge -> result card, names underneath
+  var d = L.dpr, w = 132, h = 96, c = document.createElement("canvas"); c.width = w * d; c.height = h * d; c.style.width = w + "px"; c.style.height = h + "px";
+  var x = c.getContext("2d"), ink = POSTER() ? "#17383f" : "#e6ecff"; x.scale(d, d);
+  function card(id, cx) { x.save(); x.translate(cx, 34); drawCard(x, id, 34, 50, 1, true); x.restore(); x.fillStyle = ink; x.font = "900 10px -apple-system,'Arial Black',sans-serif"; x.textAlign = "center"; x.fillText(TERRAINS[id].name, cx, 80); }
+  card(a, 24); card(out, 108);
+  x.fillStyle = ink; x.fillRect(46, 33, 36, 3); x.beginPath(); x.moveTo(86, 34.5); x.lineTo(78, 28); x.lineTo(78, 41); x.fill();
+  x.fillStyle = "#102a30"; x.beginPath(); x.arc(64, 18, 11, 0, 7); x.fill(); x.strokeStyle = BOT_COL[b]; x.lineWidth = 2; x.stroke();
+  var im = new Image(); im.onload = function () { x.drawImage(im, 56, 10, 16, 16); };
+  im.src = "data:image/svg+xml;utf8," + encodeURIComponent(botSVG(b).replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" fill="' + BOT_COL[b] + '" color="' + BOT_COL[b] + '" '));
+  el.appendChild(c);
+}
+function botCardArt(el, b, ks) { // the bobbing bot, its badge and one-line job, then a recipe card per recipe
+  var top = document.createElement("div"); top.className = "botrow"; el.appendChild(top); BotArt.sprite(top, b, 112);
+  var badge = document.createElement("div"); badge.className = "botname";
+  badge.innerHTML = '<span class="bigbot" style="color:' + BOT_COL[b] + ";border-color:" + BOT_COL[b] + '">' + botSVG(b) + "</span><b>" + BOT_NAMES[b] + "</b><small>" + COMP_INFO["bot:" + b][1] + "</small>";
+  top.appendChild(badge);
+  var grid = document.createElement("div"); grid.className = "recgrid"; el.appendChild(grid); ks.forEach(function (k) { recipeCard(grid, b, k, BOT_RECIPES[b][k]); });
+}
+function botSlide(b) { // v2.1: a how-to-play card. Only recipes you can make right now are shown.
+  var rec = BOT_RECIPES[b], ks = botRecipesNow(b, RUN ? RUN.owned : null);
+  if (!ks.length) ks = Object.keys(rec).map(Number).slice(0, 1);
+  var ex = ks[0];
+  var steps = '<ol class="steps"><li>Drag <b>' + TERRAINS[ex].name + "</b> into your <b>WELL</b>.</li><li>Tap <b>" + BOT_NAMES[b] + "</b> in the planet's corner.</li><li>Your brush jumps to the well. Paint with <b>" + TERRAINS[rec[ex]].name + "</b>.</li></ol>";
+  return { h: BOT_NAMES[b].toUpperCase() + " ONLINE", html: steps + '<p class="small">' + BOT_NAMES[b] + " only changes the terrains shown above. Anything else in the well stays as it is.</p>",
+    draw: function (el) { botCardArt(el, b, ks); } };
+}
+function shapePreviews(el, names, owned) { // v2.1: little shaded planets, painted in your own terrains, with their names
+  var ids = basesOf(owned); if (!ids.length) ids = STARTER_BASES.slice();
+  var gr = document.createElement("div"); gr.className = "mgrid"; el.appendChild(gr);
+  names.forEach(function (shape, k) {
+    var G = 26, g = makeGrid(G, shape), S = 3, c = document.createElement("canvas"); c.width = c.height = G * S; c.style.width = c.style.height = "60px"; c.style.imageRendering = "pixelated";
+    var x = c.getContext("2d");
+    for (var i = 0; i < g.cells.length; i++) if (g.inside[i]) {
+      var cx = i % G, cy = (i / G) | 0, band = Math.floor((cx + cy * 0.7 + 3 * Math.sin((cy + k * 3) / 4)) / 7), t = TERRAINS[ids[(band + k) % ids.length]].color;
+      x.fillStyle = "rgb(" + t.join(",") + ")"; x.fillRect(cx * S, cy * S, S, S);
+    }
+    x.drawImage(Shade.layer(g, S, CONFIG.planetShade, undefined, undefined, "review"), 0, 0);
+    var w = document.createElement("div"); w.className = "mplan"; w.appendChild(c); var t2 = document.createElement("small"); t2.textContent = shape; w.appendChild(t2); gr.appendChild(w);
+  });
 }
 function mixSlide(id) {
   var m = MIXES.filter(function (x) { return x.id === id; })[0];
@@ -865,7 +907,7 @@ function galaxySlides(info) {
   sl.push({ h: '<small>GALAXY ' + (g + 1) + " OF " + GALAXIES + "</small>" + info.name.toUpperCase(), html: "<ul>" + adds.join("") + "</ul>",
     draw: function (el) { var c = document.createElement("canvas"); c.className = "galart"; el.appendChild(c); drawGalaxyArt(c, info); } });
   if (info.comp && info.comp.indexOf("bot:") === 0) sl.push(botSlide(info.comp.slice(4)));
-  if (info.comp && info.comp.indexOf("shapes:") === 0) sl.push({ h: COMP_INFO[info.comp][0], html: "<p>" + COMP_INFO[info.comp][1] + ". Same brush and same scoring. Percentages count only the planet's own squares.</p>", draw: function (el) { shapeThumbs(el, SHAPE_SETS[info.comp.slice(7)]); } });
+  if (info.comp && info.comp.indexOf("shapes:") === 0) sl.push({ h: COMP_INFO[info.comp][0], html: "<p>" + COMP_INFO[info.comp][1] + " join the line-up. Same brush and same scoring. Percentages count only the planet's own squares.</p>", draw: function (el) { shapePreviews(el, SHAPE_SETS[info.comp.slice(7)], RUN && RUN.owned); } });
   if (info.comp === "picky" || info.comp === "moons") { var ex = unlockExplainer(info.comp); sl.push({ h: COMP_INFO[info.comp][0], html: ex[0].replace(/<p>It can turn up as a galaxy twist.*?<\/p>/, ""), draw: ex[1] }); }
   if (info.comp === "size") sl.push({ h: COMP_INFO.size[0], html: "<p>" + COMP_INFO.size[1] + ".</p>", draw: function (el) { shapeThumbs(el, ["circle"]); var a = el.lastChild; a.style.width = a.style.height = "28px"; shapeThumbs(el, ["circle"]); } });
   mixes.forEach(function (id) { sl.push(mixSlide(id)); });
@@ -881,21 +923,26 @@ function showIntros(then) { // every galaxy entered but not yet explained gets i
   if (!p.length) then(); else showGalaxy(p[0], function () { showIntros(then); });
 }
 var STAR = '<span class="star">\u2605</span>'; // v1.9.3: Run Stars (customer review stars on REVIEW_SITE)
-function ssName(li) { return "GALAXY " + (li.g + 1) + " - " + (li.boss ? "ANOMALOUS QUADRANT" : "SOLAR SYSTEM " + (li.l + 1)); }
-function ssShort(li) { return li.boss ? "ANOMALOUS QUADRANT" : "SOLAR SYSTEM " + (li.l + 1); }
+function lvlOf(li) { return li.g * LPG + li.l; }
+function ssShort(li) { var n = RUN ? systemNameFor(RUN, lvlOf(li)) : null; return (n || (li.boss ? "Anomalous Quadrant" : "Solar system " + (li.l + 1))).toUpperCase(); } // v2.1: the system's own name
+function galName(g) { var gi = RUN && RUN.galaxies ? RUN.galaxies[g] : null; return gi ? gi.name : "galaxy " + (g + 1); }
+function ssName(li) { return galName(li.g).toUpperCase() + " - " + ssShort(li); }
+function whereText(li) { return galName(li.g) + ", " + (li.boss ? "the Anomalous Quadrant" : systemNameFor(RUN, lvlOf(li)) || "solar system " + (li.l + 1)); }
 var INV_GEAR = [["brush", "BRUSH"], ["time", "EXTRA TIME"], ["peek", "PEEK"], ["auto", "AUTO-FINISH"], ["steady", "STEADY PAYOUT"], ["skips", "FREE SKIPS"], ["boost", "MULTIPLIER BOOST"], ["dialSize", "SIZE DIAL"], ["dialShape", "SHAPE DIAL"],
-  ["undo", "UNDO"], ["freeze", "TIME FREEZE"], ["bucket", "FILL BUCKET"], ["cushion", "GRADE CUSHION"], ["tip", "SPEED TIP"], ["loyalty", "LOYALTY CARD"], ["intern", "INTERN"], ["sous", "SOUS-CHEF"], ["shield", "STAR SHIELD"], ["rainbow", "RAINBOW PAINT"]];
+  ["undo", "UNDO"], ["freeze", "TIME FREEZE"], ["bucket", "FILL BUCKET"], ["cushion", "GRADE CUSHION"], ["tip", "SPEED TIP"], ["loyalty", "LOYALTY CARD"], ["intern", "INTERN"], ["sous", "SOUS-CHEF"], ["shield", "STAR SHIELD"], ["rainbow", "RAINBOW PAINT"],
+  ["streak", "HOT STREAK"], ["savings", "SAVINGS ACCOUNT"], ["options", "STOCK OPTIONS"], ["overtime", "OVERTIME PAY"], ["lucky", "LUCKY COIN"], ["premium", "PREMIUM PAINT"]];
 function ownedHTML(run) { // v1.9.3: Zorgle's receipt. Tap a bot or gear line for a reminder of what it does.
-  var descs = {}; storeItems(CONFIG).forEach(function (it) { descs[it.id] = it.desc; });
+  var descs = {}; storeItems(CONFIG, run).forEach(function (it) { descs[it.id] = it.desc; });
   function line(icon, name, n, tip) { return '<div class="rl"' + (tip ? ' data-tip="' + tip.replace(/"/g, "&quot;") + '"' : "") + ">" + icon + '<span class="rn">' + name + '</span><span class="dots"></span>' + n + "</div>"; }
   var B = BOTS.filter(function (b) { return run.owned.bots[b]; }).map(function (b) { return line('<span class="ri" style="color:' + BOT_COL[b] + '">' + botSVG(b) + "</span>", BOT_NAMES[b], 1, COMP_INFO["bot:" + b][1] + ". Tap it during a round."); });
   var M = MIXES.filter(function (m) { return run.owned.mixes[m.id]; }).map(function (m) { return line(chip(m.a) + "+" + chip(m.b) + "=" + chip(m.out), TERRAINS[m.out].name, 1, TERRAINS[m.a].name + " + " + TERRAINS[m.b].name + " in your well makes " + TERRAINS[m.out].name); });
   var G = INV_GEAR.filter(function (p) { return run.items[p[0]]; }).map(function (p) {
-    var k = p[0], v = run.items[k], n = (k === "brush" || k === "time") ? v : 1, d = descs[k] || "";
+    var k = p[0], v = run.items[k], n = (k === "brush" || k === "time" || k in STACKS) ? v : 1, d = descs[k] || "";
     if (k === "shield" && v === 2) return line('<span class="ri">' + storeIcon(k) + "</span>", "STAR SHIELD (USED)", 1, "Already used this run");
     if (k === "rainbow" && v === 2) return line('<span class="ri">' + storeIcon(k) + "</span>", "RAINBOW PAINT (USED)", 1, "Already used this run");
     return line('<span class="ri">' + storeIcon(k) + "</span>", p[1], n, d);
   });
+  Object.keys(run.items.unions || {}).forEach(function (t) { if (run.items.unions[t]) G.push(line('<span class="ri">' + storeIcon("union" + t) + "</span>", TERRAINS[t].name + " UNION", 1, descs["union" + t] || "")); }); // v2.1
   function sec(t, a) { return '<div class="rs">- ' + t + " -</div>" + (a.join("") || '<div class="rl muted">(none yet)</div>'); }
   return '<div class="receipt"><div class="rh">ZORGLE\'S ORBITAL BAZAAR<br><small>CUSTOMER COPY - NO REFUNDS</small></div>' + sec("BOTS", B) + sec("RECIPES", M) + sec("GEAR", G) +
     '<div class="rf">TAP A LINE FOR DETAILS<br>RATE YOUR VISIT ON ' + REVIEW_SITE.toUpperCase() + "<br>\u2605\u2605\u2605\u2605\u2605</div></div>";
@@ -913,6 +960,7 @@ function ownedText(run) {
   var it = []; if (run.items.brush) it.push("BRUSH +" + run.items.brush); if (run.items.time) it.push("+" + run.items.time * CONFIG.timeStackSec + " s");
   [["peek", "PEEK"], ["auto", "AUTO-FINISH"], ["steady", "STEADY PAYOUT"], ["skips", "FREE SKIPS"], ["boost", "MULTIPLIER BOOST"], ["dialSize", "SIZE DIAL"], ["dialShape", "SHAPE DIAL"], ["undo", "UNDO"], ["freeze", "TIME FREEZE"], ["bucket", "FILL BUCKET"], ["cushion", "GRADE CUSHION"], ["tip", "SPEED TIP"], ["loyalty", "LOYALTY CARD"], ["intern", "INTERN"], ["sous", "SOUS-CHEF"]].forEach(function (p) { if (run.items[p[0]]) it.push(p[1]); });
   if (run.items.shield === 1) it.push("QUOTA SHIELD"); if (run.items.shield === 2) it.push("SHIELD (used)");
+  Object.keys(STACKS).forEach(function (k) { if (run.items[k]) it.push(k.toUpperCase() + " x" + run.items[k]); }); Object.keys(run.items.unions || {}).forEach(function (t) { it.push(TERRAINS[t].name + " UNION"); }); // v2.1
   return "bots: " + (b.join(", ") || "none") + "<br>recipes: " + (m.join(", ") || "none") + "<br>items: " + (it.join(", ") || "none");
 }
 function modText(mods) { return mods.map(function (m) { return MOD_INFO[m][0]; }).join(" + "); }
@@ -926,8 +974,8 @@ function pageRunMap() {
   h += ownedHTML(RUN);
   for (var l = 0; l < LEVELS; l++) {
     var li = levelInfo(l), mods = levelMods(RUN, l), known = l <= RUN.level + 1, gi = RUN.galaxies[li.g];
-    if (li.l === 0) h += '<div class="gal">GALAXY ' + (li.g + 1) + " - " + (gi ? gi.name.toUpperCase() : "???") + " - " + CONFIG.galaxyTerrains[li.g] + " TERRAINS" + (gi && gi.comp ? "<br><small>+ " + COMP_INFO[gi.comp][0] + "</small>" : "") + "</div>";
-    h += '<div class="node' + (l === RUN.level ? " cur" : l < RUN.level ? " done" : "") + (li.boss ? " boss" : "") + '"><span>' + ssShort(li) + " - target " + quotaFor(l, CONFIG) + STAR + "</span><i>" +
+    if (li.l === 0) h += '<div class="gal"><span class="gname">' + (gi ? gi.name.toUpperCase() : "???") + '</span><small class="cnt">GALAXY ' + (li.g + 1) + " OF " + GALAXIES + " - " + CONFIG.galaxyTerrains[li.g] + " TERRAINS" + (gi && gi.comp ? " - " + COMP_INFO[gi.comp][0] : "") + "</small></div>"; // v2.1: the name big, the count small
+    h += '<div class="node' + (l === RUN.level ? " cur" : l < RUN.level ? " done" : "") + (li.boss ? " boss" : "") + '"><span>' + (li.boss || gi ? ssShort(li) : "???") + (li.boss ? "" : ' <small class="cnt">' + (li.l + 1) + " OF " + (LPG - 1) + "</small>") + " - target " + quotaFor(l, CONFIG) + STAR + "</span><i>" +
       (mods.length ? (known ? modText(mods) : "??? modifier") : "") + "</i></div>";
   }
   h += seedRow() + '<div class="rbtns"><button id="pgAb" class="small">ABANDON RUN</button></div>';
@@ -951,7 +999,7 @@ function copyText(txt, ta, done) { // clipboard API where allowed, otherwise sel
 }
 function pageSeed(where) { // show this run's seed code for copying into Notes
   var code = seedCode(where), li = levelInfo(RUN.level);
-  var h = '<div class="note">' + (where === "store" ? "Store" : "Run map") + " before galaxy " + (li.g + 1) + ", " + (li.boss ? "the Anomalous Quadrant" : "solar system " + (li.l + 1)) + ". Copy this whole code into Notes. On the main menu, CONTINUE RUN FROM SEED brings you back to this exact moment.</div>" +
+  var h = '<div class="note">' + (where === "store" ? "Store" : "Run map") + " before " + whereText(li) + ". Copy this whole code into Notes. On the main menu, CONTINUE RUN FROM SEED brings you back to this exact moment.</div>" +
     '<textarea id="seedBox" class="seedbox" readonly spellcheck="false"></textarea><div class="note" id="seedInfo">' + code.length + " characters</div>" +
     '<div class="rbtns"><button id="pgCopy" class="pri">COPY</button><button id="pgSeedBack">BACK</button></div>';
   page("CURRENT RUN SEED", h, false); $("seedBox").value = code;
@@ -987,13 +1035,15 @@ var SHOPKEEP = { tint: 6, look: { head: 2, eyes: 3, antenna: 2 } };
 function refreshKeeper() { var k = document.querySelector(".keeper .ksvg"); if (k) k.innerHTML = zorgleSVG(); }
 function pageStore(fresh) {
   if (fresh) { offers = storeOffers(RUN, META, CONFIG, makeRng(newSeed())); rerolled = false; rerollN = 0; RUN.levelSeed = newSeed(); saveRun(); }
-  var items = storeItems(CONFIG), q = QUIPS[(Math.random() * QUIPS.length) | 0];
+  var interest = fresh ? storeVisit(RUN) : 0; if (interest) saveRun(); // v2.1 Savings Account
+  var items = storeItems(CONFIG, RUN), q = QUIPS[(Math.random() * QUIPS.length) | 0];
+  if (interest) q = "Your savings earned " + interest + " MC in interest. Don't spend it all here. Actually, do.";
   var h = '<div class="keeper"><div class="ksvg">' + zorgleSVG() + '</div><div class="ksay">' + q + "</div></div>" +
     '<div class="wal"><div><b>' + mc(RUN.wallet) + '</b>CREDITS</div><div><b>' + RUN.points + STAR + '</b>RUN STARS</div></div><div class="tower">';
   if (!offers.length) h += '<div class="note">Nothing left to sell you. Remarkable.</div>';
   offers.forEach(function (id, i) {
-    var it = items.filter(function (x) { return x.id === id; })[0], can = itemEligible(RUN, id, CONFIG, META);
-    h += '<div class="stall s' + (i % 4) + (can ? "" : " sold") + '"><div class="awn"></div><div class="sbody"><div class="sicon">' + storeIcon(id) + '</div><div class="it"><b>' + it.name + "</b><small>" + it.desc + '</small></div><button data-buy="' + i + '"' + (!can || RUN.wallet < it.price ? " disabled" : "") + ">" + (can ? mc(it.price) : "SOLD") + "</button></div></div>";
+    var it = items.filter(function (x) { return x.id === id; })[0], can = itemEligible(RUN, id, CONFIG, META), have = it.stack && RUN.items[id] ? ' <span class="have">YOU HAVE ' + RUN.items[id] + (STACKS[id] < 99 ? " OF " + STACKS[id] : "") + "</span>" : "";
+    h += '<div class="stall s' + (i % 4) + (can ? "" : " sold") + '"><div class="awn"></div><div class="sbody"><div class="sicon">' + storeIcon(id) + '</div><div class="it"><b>' + it.name + have + "</b><small>" + it.desc + '</small></div><button data-buy="' + i + '"' + (!can || RUN.wallet < it.price ? " disabled" : "") + ">" + (can ? mc(it.price) : "SOLD") + "</button></div></div>";
   });
   h += '</div><div class="rbtns">' + (META.hq.reroll && !rerolled ? '<button id="pgRe" class="small">FREE REROLL</button>' : "") + '<button id="pgRr" class="small"' + (canReroll(RUN, offers, rerollN, CONFIG, META) ? "" : " disabled") + ">REROLL - " + mc(rerollCost(rerollN, CONFIG)) + '</button><button id="pgGo" class="pri">CONTINUE</button></div>' + seedRow() + ownedHTML(RUN);
   page("STORE", h, false, "bazaar"); bindSeedBtn("store");
@@ -1013,7 +1063,7 @@ function pageStore(fresh) {
 var lastRunInfo = null;
 function afterRun() {
   var ups = RUN && !RUN.replay ? (RUN.levelUps || []) : [], li = RUN ? levelInfo(Math.min(RUN.level, LEVELS - 1)) : { g: 0, l: 0, boss: false };
-  lastRunInfo = RUN ? { won: RUN.won, points: RUN.points, stock: stockEarned, replay: !!RUN.replay, li: li } : null;
+  lastRunInfo = RUN ? { won: RUN.won, points: RUN.points, stock: stockEarned, replay: !!RUN.replay, li: li, where: whereText(li) } : null;
   if (replayActive) exitReplay();
   RUN = null; saveRun();
   (function next(i) { if (i < ups.length) showLevelUp(ups[i], function () { next(i + 1); }); else pageHQ(lastRunInfo); })(0);
@@ -1039,7 +1089,7 @@ function pageHQ(after) {
   var lp = levelProgress(META.notoriety || 0, CONFIG), lv = lp.level, max = lv >= CONFIG.maxLevel, items = hqItems(CONFIG);
   var h = '<div class="stwrap" style="background:' + backdropCol() + '"><canvas class="sky" id="stSky"></canvas><div id="stHold"></div></div>';
   if (after) h += '<div class="runend"><b>' + (after.won ? "WELCOME BACK - RUN COMPLETE" : "WELCOME BACK - RUN OVER") + "</b><span>" +
-    (after.replay ? "This was a replay from a seed, so nothing from it was saved." : (after.won ? "All four galaxies served. " : "You made it to galaxy " + (after.li.g + 1) + (after.li.boss ? " and its Anomalous Quadrant" : ", solar system " + (after.li.l + 1)) + ". ") +
+    (after.replay ? "This was a replay from a seed, so nothing from it was saved." : (after.won ? "All four galaxies served. " : "You made it to galaxy " + (after.li.g + 1) + " of 4, " + (after.where || "solar system " + (after.li.l + 1)) + ". ") +
     "You earned " + after.points + " Run Stars. That's " + after.stock + " Stock to spend and " + after.points + " more notoriety for the company.") + "</span></div>";
   h += '<div class="rbtns" style="margin:10px 0 4px">' + (RUN ? '<button id="hqGo" class="pri">RESUME RUN</button>' : '<button id="hqGo" class="pri">NEW RUN</button>') + "</div>";
   h += '<div class="lvl"><span class="lv">' + (max ? "LEVEL " + lv + " - MAX" : "LEVEL " + lv) + '</span><div class="bar"><i style="width:' + (max ? 100 : Math.round(lp.into / lp.need * 100)) + '%"></i></div><span class="lv">' + (max ? "" : lp.into + "/" + lp.need + STAR) + "</span></div>";
@@ -1084,7 +1134,9 @@ function drawStation(hl) {
   var st = stState(); stRes = Station.render(st, hl); hold.innerHTML = "";
   var crop = Station.cropTop(st), dc = document.createElement("canvas"); dc.width = Station.W; dc.height = Station.H - crop; // trim empty sky above a short station
   dc.getContext("2d").drawImage(stRes.canvas, 0, crop, Station.W, Station.H - crop, 0, 0, Station.W, Station.H - crop);
-  dc.className = "stimg"; dc.style.width = "320px"; dc.style.height = (320 * dc.height / Station.W) + "px"; hold.appendChild(dc); stRes.view = dc; stRes.crop = crop;
+  dc.className = "stimg"; dc.style.width = "320px"; dc.style.height = (320 * dc.height / Station.W) + "px";
+  var box = document.createElement("div"); box.className = "stbox"; hold.appendChild(box); box.appendChild(dc); stRes.view = dc; stRes.crop = crop;
+  hqBots(box, dc, crop, st.bots); // v2.1: unlocked bots fly around the station
   dc.onpointerdown = function (e) { // tap a building: yellow highlight for a moment and a tooltip with its name and power
     var r = dc.getBoundingClientRect(), hit = Station.hitAt(stRes, (e.clientX - r.left) * Station.W / r.width, (e.clientY - r.top) * Station.W / r.width + crop);
     var old = document.querySelector(".sttip"); if (old) old.remove(); clearTimeout(tipTimer);
@@ -1097,6 +1149,32 @@ function drawStation(hl) {
     t.style.left = left + "px"; t.style.top = top + "px"; t.style.setProperty("--ax", (bx - left - 9) + "px");
     tipTimer = setTimeout(function () { t.remove(); drawStation(null); }, 2200);
   };
+}
+/* ----- v2.1: bots flying around HQ. Each has its own zone and loop so four of them never crowd each other:
+   ChillBot laps the bottom deck (behind the station on the far side), HotBot rides a thermal up the right side,
+   LowBot swings under the saucer, HighBot rides up and down the left side like a lift. They ignore taps. ----- */
+var HQ_PATHS = {
+  chill: { T: 14, at: function (u) { var a = u * 2 * Math.PI; return [80 + 78 * Math.cos(a), 152 + 16 * Math.sin(a), Math.sin(a) < 0]; } },
+  hot: { T: 9, at: function (u) { return [136 + 9 * Math.sin(6 * Math.PI * u), 126 - 62 * Math.sin(Math.PI * u), false]; } },
+  low: { T: 8, at: function (u) { var a = Math.PI * (0.15 + 0.7 * (0.5 - 0.5 * Math.cos(2 * Math.PI * u))); return [80 - 56 * Math.cos(a), 186 + 18 * Math.sin(a), false]; } },
+  high: { T: 10, at: function (u) { var e = 0.5 - 0.5 * Math.cos(2 * Math.PI * u), k = Math.min(1, Math.max(0, (e - 0.08) / 0.84)); return [20, 106 - 86 * k, false]; } } // dwells a moment at the top and bottom
+};
+function hqBots(box, dc, crop, bots) {
+  var list = BOTS.filter(function (b) { return bots && bots[b]; }); if (!list.length) return;
+  var S = 2, pad = 16, w = (Station.W + 2 * pad) * S, h = (Station.H - crop + 2 * pad + 12) * S, d = L.dpr;
+  function layer(z) { var c = document.createElement("canvas"); c.width = Math.round(w * d); c.height = Math.round(h * d); c.className = "hqbots"; c.style.width = w + "px"; c.style.height = h + "px"; c.style.left = -pad * S + "px"; c.style.top = -pad * S + "px"; c.style.zIndex = z; return c; }
+  var back = layer(0), front = layer(2); box.insertBefore(back, dc); box.appendChild(front); dc.style.zIndex = 1;
+  var bx = back.getContext("2d"), fx = front.getContext("2d"); bx.imageSmoothingEnabled = fx.imageSmoothingEnabled = false;
+  (function loop() {
+    if (!front.isConnected) return;
+    var t = performance.now() / 1000, fr = Math.floor(t / 0.11), sz = BotArt.N * d;
+    bx.clearRect(0, 0, back.width, back.height); fx.clearRect(0, 0, front.width, front.height);
+    list.forEach(function (b, i) {
+      var P = HQ_PATHS[b], p = P.at(((t + i * 1.7) / P.T) % 1), x = (p[0] + pad) * S * d, y = (p[1] - crop + pad) * S * d;
+      (p[2] ? bx : fx).drawImage(BotArt.frame(b, fr + i * 3), Math.round(x - sz / 2), Math.round(y - sz / 2), sz, sz);
+    });
+    requestAnimationFrame(loop);
+  })();
 }
 var SWATCH = {
   plat: { key: "plat", cols: PLAT_COLS, title: "PLATFORM PAINT JOB", note: "Tap a colour for the station's deck." },
@@ -1152,7 +1230,8 @@ function burstBg(c) {
 var UNLOCK_INFO = {
   "base:4": ["LAKE", "NEW TERRAIN UNLOCKED", "LAKE IS ON THE MENU"], "base:5": ["PLAINS", "NEW TERRAIN UNLOCKED", "PLAINS ARE ON THE MENU"],
   "bot:hot": ["HOTBOT", "NEW BOT UNLOCKED", "HOTBOT HAS CLOCKED IN"], "bot:low": ["LOWBOT", "NEW BOT UNLOCKED", "LOWBOT HAS CLOCKED IN"], "bot:high": ["HIGHBOT", "NEW BOT UNLOCKED", "HIGHBOT HAS CLOCKED IN"],
-  "shapes:suits": ["CARD-SUIT PLANETS", "NEW PLANET SHAPES", "CUSTOMERS WANT CARD SUITS"], "shapes:sharp": ["SHARP PLANETS", "NEW PLANET SHAPES", "CUSTOMERS WANT POINTY ONES"],
+  "shapes:geometric": ["GEOMETRIC PLANETS", "NEW PLANET SHAPES", "CUSTOMERS WANT ANGLES"], "shapes:royal": ["ROYAL PLANETS", "NEW PLANET SHAPES", "CUSTOMERS WANT THE ROYAL TREATMENT"],
+  "shapes:sharp": ["SHARP PLANETS", "NEW PLANET SHAPES", "CUSTOMERS WANT POINTY ONES"],
   picky: ["PICKY CUSTOMERS", "NEW KIND OF CUSTOMER", "SOME CUSTOMERS ARE PICKY"], moons: ["MOONS", "NEW KIND OF ORDER", "PLANETS CAN COME WITH MOONS"]
 };
 function rlineU(a, op, out) { return '<div class="rline">' + chip(a) + "<b>" + TERRAINS[a].name + "</b><em>" + op + "</em>&rarr;" + chip(out) + "<b>" + TERRAINS[out].name + "</b></div>"; }
@@ -1161,10 +1240,11 @@ function unlockExplainer(k) { // [html, draw(el)]
   if (k === "base:4") return ["<p>Customers can now order <b>LAKE</b>, and it gets its own pot in your paint palette. A new silo just went up on the station to store it.</p><p>Lake also opens up some new mixes. Once a galaxy hands you the recipe, drop Lake into your well with one of these:</p>" + rlineU(4, "+ FOREST", 17) + rlineU(4, "+ DESERT", 18) + rlineU(4, "+ SEA", 22) + tail, function (el) { demoCard(el, 4); }];
   if (k === "base:5") return ["<p>Customers can now order <b>PLAINS</b>, and it gets its own pot in your paint palette. Another silo just went up on the station.</p><p>Plains mix with Hills into Prairie and with Forest into Savanna, once a galaxy hands you those recipes. ChillBot turns Plains into Tundra.</p>" + rlineU(5, "+ HILLS", 19) + rlineU(5, "+ FOREST", 20) + rlineU(5, "CHILLBOT", 9) + tail, function (el) { demoCard(el, 5); }];
   if (k.indexOf("bot:") === 0) { var b = k.slice(4), rec = BOT_RECIPES[b];
-    return ["<p>" + BOT_NAMES[b] + " now works for TPBQ. When a galaxy brings it along, it sits in a corner of the planet. Drag a terrain into your <b>WELL</b>, tap the bot, and paint with whatever comes out.</p>" + Object.keys(rec).map(function (t) { return rlineU(+t, BOT_NAMES[b], rec[t]); }).join("") + tail,
-      function (el) { var s2 = document.createElement("div"); s2.className = "bigbot"; s2.style.color = BOT_COL[b]; s2.style.borderColor = BOT_COL[b]; s2.innerHTML = botSVG(b); el.appendChild(s2); }]; }
+    var cu = unlocksFor(levelFor(META.notoriety || 0, CONFIG)), ks = botRecipesNow(b, { bases: cu.bases, bots: cu.bots, mixes: {} }); // v2.1: only what you can make with your unlocks
+    return ["<p>" + BOT_NAMES[b] + " now works for TPBQ. When a galaxy brings it along, it sits in a corner of the planet. Drag a terrain into your <b>WELL</b>, tap the bot, and paint with whatever comes out. It also flies around the station now.</p>" + tail,
+      function (el) { botCardArt(el, b, ks); }]; }
   if (k.indexOf("shapes:") === 0) { var set = k.slice(7);
-    return ["<p>Customers can now ask for these shapes. The brush and the scoring work exactly the same - the percentages only count the planet's own squares.</p>" + tail, function (el) { shapeThumbs(el, SHAPE_SETS[set]); }]; }
+    return ["<p>Customers can now ask for these shapes. The brush and the scoring work exactly the same - the percentages only count the planet's own squares.</p>" + tail, function (el) { shapePreviews(el, SHAPE_SETS[set], unlocksFor(levelFor(META.notoriety || 0, CONFIG))); }]; }
   if (k === "picky") return ["<p>Some customers have a rule: one terrain isn't allowed to touch two of the others. You'll see a little fence next to the fussy terrain and a <b>NO</b> badge next to the two it can't touch.</p><p>If they share an edge anywhere, a red dashed seam shows you where, and the planet won't ship until you fix it. Corners are fine. Picky customers only turn up on orders with four or more terrains.</p>" + tail,
     function (el) { el.innerHTML = '<div class="tbub" style="font-size:20px">' + [[3, 40], [1, 25], [2, 20], [6, 15]].map(function (r, i) { return '<div class="oline">' + chip(r[0]) + '<span class="nm">' + TERRAINS[r[0]].name + "</span>" + (i === 0 ? '<span class="pk fence">' + FENCE_SVG + "</span>" : i < 3 ? '<span class="pk no">NO' + chip(3) + "</span>" : "") + '<span class="pc">' + r[1] + "%</span></div>"; }).join("") + "</div>"; }];
   if (k === "moons") return ["<p>Some planets now come with one or two moons. Each moon has its own little order card with two terrains, and its own shape. Your brush shrinks to fit when you paint one.</p><p>The planet only ships once it and every moon are covered. Each moon graded C or better adds <b>+0.5x</b> to what the job pays, and the moons count towards the planet's stars.</p>" + tail,
@@ -1222,7 +1302,7 @@ function startStory(fresh) {
   if (RUN && RUN.replay && !replayActive) applyReplay(RUN);
   if (RUN && !fresh) {
     var li = levelInfo(RUN.level);
-    page("STORY", '<div class="note">A run is in progress: galaxy ' + (li.g + 1) + ", " + (li.boss ? "the Anomalous Quadrant" : "solar system " + (li.l + 1)) + " - " + RUN.points + STAR + " - " + mc(RUN.wallet) + '.</div><div class="rbtns"><button id="pgGo" class="pri">RESUME</button><button id="pgAb">ABANDON</button></div>');
+    page("STORY", '<div class="note">A run is in progress: ' + whereText(li) + " - " + RUN.points + STAR + " - " + mc(RUN.wallet) + '.</div><div class="rbtns"><button id="pgGo" class="pri">RESUME</button><button id="pgAb">ABANDON</button></div>');
     $("pgGo").onclick = function () { AudioSys.sfx("tap"); pageRunMap(); };
     var armed = false;
     $("pgAb").onclick = function () {

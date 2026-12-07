@@ -77,19 +77,26 @@ var Station = (function () {
       return L; },
     sign: function (x, yb, M, big) { var L = new Layer(), s = big ? 2 : 1, w = 11 * s;
       L.rect(x - 1, yb - 8, 1, 8, M.d); L.rect(x - 3 + w - 1, yb - 8, 1, 8, M.d); logo2x2(L, x - 2, yb - 8 - 14 * s + 1, s); return L; },
-    igloo: function (x, yb) { var L = new Layer(), c = hx("8ec4ea"); L.ell(x, yb, 7.5, 9, c, true, "top"); L.rect(x - 2, yb - 4, 4, 4, dk(c, 0.4));
-      [[0, -7], [-2, -6], [2, -6], [0, -5]].forEach(function (d) { L.px(x + d[0], yb + d[1], WHITE); }); return L; },
-    furnace: function (x, yb, M) { var L = new Layer(); box3(L, x - 7, yb, 12, 11, M.m); box3(L, x + 1, yb - 11, 4, 9, M.d, 2);
-      L.rect(x - 4, yb - 7, 5, 4, GLOW); L.px(x - 3, yb - 6, WIN); [ORG, AMB, WIN].forEach(function (c, i) { L.rect(x + 2, yb - 22 - i * 2, 2, 2, c); }); return L; },
-    drill: function (x, yb, M) { var L = new Layer(), c = hx("c79a5a"); L.box(x - 4, yb, 9, 4, M.d); L.tri(x - 3, x + 3, yb + 18, yb + 4, c); for (var j = yb + 6; j < yb + 17; j += 3) L.px(x, j, dk(c)); return L; },
-    crane: function (x, yb, M) { var L = new Layer();
-      for (var j = yb - 30; j < yb; j++) { L.px(x - 2, j, M.d); L.px(x + 2, j, M.d); if (j % 4 === 0) for (var i = x - 2; i <= x + 2; i++) L.px(i, j, M.m); }
-      L.rect(x - 8, yb - 32, 20, 2, AMB); L.rect(x + 10, yb - 30, 1, 7, INKC); L.box(x + 8, yb - 23, 5, 4, hx("dfe6ee")); return L; },
+    igloo: function (x, yb) { var L = new Layer(), c = hx("8ec4ea"); box3(L, x - 5, yb, 10, 18, c); // v2.1 Freezer Tower (ChillBot)
+      L.rect(x - 5, yb - 20, 10, 2, WHITE); for (var j = yb - 15; j < yb - 8; j += 2) L.rect(x - 3, j, 6, 1, dk(c, 0.45));
+      L.rect(x - 3, yb - 6, 6, 4, hx("e6f6ff")); L.rect(x - 1, yb - 5, 2, 2, hx("5a8fc0")); L.px(x + 4, yb - 22, WHITE); L.px(x - 2, yb - 22, WHITE); return L; },
+    furnace: function (x, yb) { var L = new Layer(), c = hx("e2622b"); L.ell(x, yb, 8, 9, c, true, "top"); // v2.1 Kiln (HotBot)
+      for (var j = yb - 8; j < yb; j += 3) for (var i = x - 7 + (j % 2); i < x + 7; i += 4) L.px(i, j, dk(c, 0.3));
+      L.ell(x, yb, 3, 5, GLOW, false, "top"); L.rect(x - 1, yb - 3, 2, 3, AMB); box3(L, x + 3, yb - 7, 3, 9, dk(c, 0.2), 1);
+      L.px(x + 4, yb - 18, AMB); L.px(x + 5, yb - 19, ORG); L.px(x + 4, yb - 20, AMB); return L; },
+    drill: function (x, yb) { var L = new Layer(), c = hx("c79a5a"); L.box(x - 5, yb, 11, 4, c); // v2.1 Drill Spire (LowBot): a big striped bit under the deck
+      var w = [9, 9, 8, 7, 6, 5, 4, 3, 2, 1], k; for (k = 0; k < 10; k++) { var x0 = x + 0.5 - w[k] / 2 | 0; for (var i = 0; i < w[k]; i++) L.px(x0 + i, yb + 4 + k * 2, ((i + k) % 3) ? hx("9aa4b4") : hx("5a6272")); for (i = 0; i < w[k]; i++) L.px(x0 + i, yb + 5 + k * 2, ((i + k + 1) % 3) ? hx("9aa4b4") : hx("5a6272")); } return L; },
+    crane: function (x, yb) { var L = new Layer(), c = hx("dfe6ee"); // v2.1 Scissor Lift Bay (HighBot)
+      L.rect(x - 8, yb - 2, 17, 2, AMB); for (var i = x - 8; i <= x + 8; i += 2) L.px(i, yb - 2, INKC);
+      for (var k = 0; k < 4; k++) for (var t = 0; t <= 12; t++) { var yy = yb - 3 - k * 4 - Math.round(t * 4 / 12); L.px(x - 6 + t, yy, k % 2 ? hx("9aa4b4") : c); L.px(x + 6 - t, yy, k % 2 ? c : hx("9aa4b4")); }
+      L.box(x - 8, yb - 21, 17, 3, c); L.box(x - 4, yb - 27, 8, 6, hx("c79a5a")); L.rect(x - 3, yb - 25, 6, 1, dk(hx("c79a5a"), 0.4)); return L; },
     press: function (x, yb, M, kind) { var L = new Layer(); box3(L, x - 7, yb, 14, 12, M.m); L.rect(x - 5, yb - 10, 9, 7, CREAM);
       var pts = kind === "basic" ? [[-2, -2], [-1, -2], [0, -2], [1, -2], [2, -2], [-2, -1], [2, -1], [-2, 0], [2, 0], [-2, 1], [2, 1], [-2, 2], [-1, 2], [0, 2], [1, 2], [2, 2], [-1, -1], [0, -1], [1, -1], [-1, 0], [0, 0], [1, 0], [-1, 1], [0, 1], [1, 1]] :
+        kind === "royal" ? [[-2, 1], [-2, 0], [-2, -1], [-2, -2], [-1, 0], [-1, 1], [0, -2], [0, -1], [0, 0], [0, 1], [1, 0], [1, 1], [2, -2], [2, -1], [2, 0], [2, 1]] :
+        kind === "geometric" ? [[0, -2], [-1, -1], [0, -1], [1, -1], [-1, 0], [0, 0], [1, 0], [-2, 1], [-1, 1], [0, 1], [1, 1], [2, 1], [-2, 2], [-1, 2], [0, 2], [1, 2], [2, 2]] :
         kind === "suits" ? [[-2, -1], [-1, -2], [1, -2], [2, -1], [-2, 0], [-1, 0], [0, 0], [1, 0], [2, 0], [-1, 1], [0, 1], [1, 1], [0, 2], [0, -1], [-1, -1], [1, -1]] :
         [[0, -3], [0, -2], [-1, -1], [0, -1], [1, -1], [-3, 0], [-2, 0], [-1, 0], [0, 0], [1, 0], [2, 0], [3, 0], [-1, 1], [0, 1], [1, 1], [-2, 2], [2, 2]];
-      var col = kind === "basic" ? ORG : kind === "suits" ? RED : hx("a06be0"); pts.forEach(function (d) { L.px(x - 1 + d[0], yb - 7 + d[1], col); }); return L; },
+      var col = kind === "basic" ? ORG : kind === "royal" || kind === "suits" ? RED : kind === "geometric" ? TEAL : hx("a06be0"); pts.forEach(function (d) { L.px(x - 1 + d[0], yb - 7 + d[1], col); }); return L; },
     picky: function (x, yb, M) { var L = new Layer(); box3(L, x - 4, yb, 7, 30, M.m, 2); windows(L, x - 2, yb - 27, 3, 24, 4, 0.5, 7);
       L.box(x - 6, yb - 40, 12, 9, RED); L.rect(x - 1, yb - 38, 2, 4, CREAM); L.rect(x - 1, yb - 33, 2, 1, CREAM); return L; },
     moonfac: function (x, yb, M) { var L = new Layer(); box3(L, x - 9, yb, 18, 10, M.m); L.ell(x, yb - 10, 7, 5, M.l, true, "top"); windows(L, x - 7, yb - 7, 13, 5, 3, 0.8, 3);
@@ -150,10 +157,11 @@ var Station = (function () {
   var INFO = {
     "silo:forest": ["FOREST SILO", "Forest is on the menu"], "silo:desert": ["DESERT SILO", "Desert is on the menu"], "silo:sea": ["SEA SILO", "Sea is on the menu"],
     "silo:hills": ["HILLS SILO", "Hills are on the menu"], "silo:lake": ["LAKE SILO", "Lake is on the menu"], "silo:plains": ["PLAINS SILO", "Plains are on the menu"],
-    igloo: ["CHILLBOT IGLOO", "ChillBot - freezes whatever is in your well"], furnace: ["HOTBOT FURNACE", "HotBot - heats whatever is in your well"],
-    drill: ["LOWBOT DRILL RIG", "LowBot - sinks whatever is in your well"], crane: ["HIGHBOT CRANE", "HighBot - raises whatever is in your well"],
-    "press:basic": ["BASIC SHAPE PRESS", "Squares, triangles, ovals, kites and clouds"], "press:suits": ["CARD-SUIT PRESS", "Hearts, clubs, spades and diamonds"],
-    "press:sharp": ["SHARP SHAPE PRESS", "Crosses, crescents, donuts, stars and other spiky ones"], picky: ["COMPLAINTS DEPARTMENT", "Picky customers with no-touching rules"],
+    igloo: ["CHILLBOT FREEZER TOWER", "ChillBot - freezes whatever is in your well"], furnace: ["HOTBOT KILN", "HotBot - heats whatever is in your well"],
+    drill: ["LOWBOT DRILL SPIRE", "LowBot - sinks whatever is in your well"], crane: ["HIGHBOT SCISSOR LIFT BAY", "HighBot - raises whatever is in your well"],
+    "press:basic": ["BASIC SHAPE PRESS", "Squares, half-moons, rectangles, ovals, donuts and capsules"], "press:geometric": ["GEOMETRY PRESS", "Triangles, teardrops, trapezoids and every kind of -gon"],
+    "press:royal": ["ROYAL PRESS", "Hearts, clubs, spades, diamonds, crowns, clovers and chalices"],
+    "press:sharp": ["SHARP SHAPE PRESS", "Kites, crescents, crosses, stars and starbursts"], picky: ["COMPLAINTS DEPARTMENT", "Picky customers with no-touching rules"],
     moonfac: ["MINI TERRAIN AND MOON FACTORY", "Planets can come with moons"], hq: ["HEAD OFFICE", "Where the paperwork happens"], sign: ["THE SIGN", "It's a bit wonky. Nobody has the ladder."],
     laundry: ["SOMEONE'S LAUNDRY", "Head office says it's temporary"], office: ["OFFICE BLOCK", "More desks for more paperwork"],
     "hq:slots4": ["MARKET STALL", "4 Store Slots - Zorgle puts out four items"], "hq:slots5": ["SECOND STALL", "5 Store Slots - Zorgle puts out five items"],
@@ -172,17 +180,18 @@ var Station = (function () {
     var T = stationTiers(st.level), top = function (k) { return Math.min(k, T - 1); }, it = [];
     st.bases.forEach(function (b) { var n = TNAME[b]; it.push(["silo:" + n, 0, T === 1 ? SILO_T1[n] : SILO_T[n]]); });
     if (st.bots.chill) it.push(["igloo", 0, 104]);
-    if (st.bots.hot) it.push(["furnace", top(1), T === 1 ? 30 : 40]);
+    if (st.bots.hot) it.push(["furnace", top(1), T === 1 ? 30 : 22]); // v2.1: clear of the clock tower
     if (st.bots.high) it.push(["crane", top(3), 330]);
     if (st.shapes.basic) it.push(["press:basic", top(1), T === 1 ? 150 : 160]);
-    if (st.shapes.suits) it.push(["press:suits", top(1), 142]);
+    if (st.shapes.geometric) it.push(["press:geometric", top(2), 135]);
+    if (st.shapes.royal) it.push(["press:royal", top(1), 142]);
     if (st.shapes.sharp) it.push(["press:sharp", top(1), 122]);
     if (st.picky) it.push(["picky", top(1), 200]);
     if (st.moons) it.push(["moonfac", top(2), 48]);
     if (st.level < 4) it.push(["laundry", 0, T === 1 ? 320 : 330]);
     Object.keys(RD_SLOT).forEach(function (id) { if (st.hq[id]) it.push(["hq:" + id, top(RD_SLOT[id][0]), RD_SLOT[id][1]]); });
     [[1, 340], [2, 200], [3, 150], [3, 40]].forEach(function (o, i) { if (o[0] <= T - 1) it.push(["office", o[0], o[1], i]); }); // more desks as the tiers go up
-    it.push(["sign", T === 1 ? 0 : T - 1, T === 1 ? 58 : 165]); // on the top tier it hangs off the left side, clear of the head office
+    it.push(["sign", T === 1 ? 0 : T - 1, T === 1 ? 58 : 165]); // on the top tier it hangs off the left side, clear of the head office; v2.1: on a one-tier HQ it sits on the head office roof
     return { T: T, items: it, hqH: 12 + st.level * 2 + (st.level >= 10 ? 2 : 0) };
   }
   function makeB(name, x, y, M, idx) {
@@ -208,7 +217,7 @@ var Station = (function () {
     function front(a) { a = ((a % 360) + 360) % 360; return a > 0 && a < 180; }
     if (st.hq.parking) comp(B.parking(12, 172, M).outline(), "hq:parking");
     if (st.hq.eotm) comp(B.eotm(148, 170, M).outline(), "hq:eotm");
-    if (st.bots.low) comp(B.drill(CX - 19, 178, M).outline(), "drill");
+    if (st.bots.low) comp(B.drill(CX - 19, 174, M).outline(), "drill");
     var sc = saucer(M); comp(sc[0]); comp(sc[1]);
     for (var k = 0; k < T; k++) {
       if (k > 0) comp(tier(M, k));
@@ -216,7 +225,7 @@ var Station = (function () {
       if (k === T - 1) {
         var tp = tierGeo(k).top; comp(B.hq(CX, tp + 2, M, P.hqH).outline(), "hq");
         P.items.filter(function (o) { return o[1] === k && (front(o[2]) || o[0] === "sign"); }).forEach(function (o) {
-          if (o[0] === "sign") { var p = pos(k, o[2], T), big = !!st.hq.bigSign, sx = T === 1 ? p[0] : p[0] - (big ? 20 : 9); comp(B.sign(sx, p[1], M, big).outline(), big ? "hq:bigSign" : "sign"); } else put(o[0], k, o[2], o[3]);
+          if (o[0] === "sign") { var p = pos(k, o[2], T), big = !!st.hq.bigSign, sx = T === 1 ? CX - (big ? 9 : 4) : p[0] - (big ? 20 : 9), sy = T === 1 ? tp + 2 - P.hqH : p[1]; comp(B.sign(sx, sy, M, big).outline(), big ? "hq:bigSign" : "sign"); } else put(o[0], k, o[2], o[3]);
         });
       }
     }
@@ -233,7 +242,7 @@ var Station = (function () {
   function hitAt(res, x, y) { x |= 0; y |= 0; if (x < 0 || y < 0 || x >= W || y >= H) return null; for (var k = res.hits.length - 1; k >= 0; k--) if (res.hits[k].mask[y * W + x]) return res.hits[k]; return null; }
   function info(key) { return INFO[key] || [key.toUpperCase(), ""]; }
   // the key of the building a level's unlock adds, or an HQ purchase adds
-  function keyForUnlock(u) { return { "base:4": "silo:lake", "base:5": "silo:plains", "bot:hot": "furnace", "bot:low": "drill", "bot:high": "crane", "shapes:suits": "press:suits", "shapes:sharp": "press:sharp", picky: "picky", moons: "moonfac" }[u]; }
+  function keyForUnlock(u) { return { "base:4": "silo:lake", "base:5": "silo:plains", "bot:hot": "furnace", "bot:low": "drill", "bot:high": "crane", "shapes:geometric": "press:geometric", "shapes:royal": "press:royal", "shapes:sharp": "press:sharp", picky: "picky", moons: "moonfac" }[u]; }
   function cropTop(st) { var P = plan(st), top = tierGeo(P.T - 1).top; return Math.max(0, top + 2 - P.hqH - (P.hqH >= 30 ? 46 : 30) - 8); } // sky above the tallest thing
   return { W: W, H: H, render: render, cropTop: cropTop, hitAt: hitAt, info: info, keyForUnlock: keyForUnlock };
 })();
