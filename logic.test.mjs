@@ -483,7 +483,7 @@ const baseSpec = { n: 3, shapes: ["circle"], sizeMin: 100, sizeMax: 100, tier2: 
 {
   const cfg2 = JSON.parse(JSON.stringify(ctx.CONFIG_DEFAULTS)), meta = ctx.newMeta();
   const run = ctx.newRun(meta, cfg2, rng(21)); ctx.enterGalaxy(run, 0, cfg2, rng(22)); run.level = 4; run.wallet = 33; run.levelSeed = 123456; run.items.peek = true; run.galaxies[0].name = "Caf\u00e9 Nebula \u2605";
-  cfg2.roundSeconds = 45; cfg2.priceUndo = 9; cfg2.musicVolume = 3; cfg2.artStyle = "classic"; cfg2.arcadeCount = 5; meta.hq.reroll = true;
+  cfg2.roundSeconds = 45; cfg2.priceUndo = 9; cfg2.musicVolume = 3; cfg2.paletteLayout = "c"; cfg2.arcadeCount = 5; meta.hq.reroll = true;
   const code = ctx.seedPack(run, { offers: ["peek", "undo"], rerolled: true, rerollN: 2 }, cfg2, meta.hq, "store", "1.8");
   ok("18a code is plain url-safe text with prefix and checksum", /^TPBQ1\.[A-Za-z0-9_-]+\.[0-9a-f]{8}$/.test(code), code.length);
   let u = ctx.seedUnpack(code);
@@ -574,6 +574,18 @@ const baseSpec = { n: 3, shapes: ["circle"], sizeMin: 100, sizeMax: 100, tier2: 
   const old = { comps: ["bot:chill", "shapes:suits"], galaxies: [{ comp: null }, { comp: "shapes:suits" }], pendingTwists: ["shapes:suits"], seen: { "gal:shapes:suits": true } };
   ctx.migrateSetKeys(old);
   ok("23l v2.1: old SUITS saves become ROYAL", old.comps[1] === "shapes:royal" && old.galaxies[1].comp === "shapes:royal" && old.pendingTwists[0] === "shapes:royal" && old.seen["gal:shapes:royal"] && !old.seen["gal:shapes:suits"]);
+  { // v2.1: settings saved by v2.0 still say maxLevel 10 and must not hide level 11
+    const realLoad = ctx.loadJSON, saved = JSON.parse(JSON.stringify(ctx.CONFIG_DEFAULTS));
+    saved.maxLevel = 10; saved.galaxyTerrains = [3, 4, 4, 5]; saved.roundSeconds = 45; delete saved.cfgVer;
+    ctx.loadJSON = (k) => (k === ctx.CFG_KEY ? saved : null);
+    const t1 = JSON.parse(JSON.stringify(ctx.CONFIG_DEFAULTS)); ctx.loadSavedConfig(t1);
+    ok("23m v2.0 saved settings: maxLevel and galaxyTerrains take the new defaults, other tweaks stay", t1.maxLevel === 11 && t1.galaxyTerrains.join() === "3,3,4,5" && t1.roundSeconds === 45, [t1.maxLevel, t1.galaxyTerrains]);
+    saved.cfgVer = ctx.CONFIG_DEFAULTS.cfgVer; saved.maxLevel = 8;
+    const t2 = JSON.parse(JSON.stringify(ctx.CONFIG_DEFAULTS)); ctx.loadSavedConfig(t2);
+    ok("23n settings saved by v2.1 keep a custom maxLevel", t2.maxLevel === 8);
+    ctx.loadJSON = realLoad;
+    ok("23o the art style setting is gone", !("artStyle" in ctx.CONFIG_DEFAULTS));
+  }
   ok("23m v2.1 shape sets", ctx.SHAPE_SETS.basic.join() === "square,semicircle,rectangle,oval,donut,capsule" && ctx.SHAPE_SETS.geometric.join() === "triangle,teardrop,pentagon,hexagon,octagon,trapezoid" && ctx.SHAPE_SETS.royal.join() === "heart,club,spade,diamond,crown,clover,chalice" && ctx.SHAPE_SETS.sharp.join() === "kite,crescent,cross,star,burst" && !ctx.SHAPE_SETS.suits);
 }
 { // ---------- v2.0: four starting terrains, order sizes, bosses ----------

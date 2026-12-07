@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="TPBQ">
-<meta name="tpbq-build" content="2.0">
+<meta name="tpbq-build" content="2.1">
 <meta http-equiv="Cache-Control" content="no-cache">
 <title>TPBQ - Tiny Planets Built Quick</title>
 <style>
@@ -150,7 +150,7 @@ input[type=checkbox]{width:26px;height:26px}
 .pname small{display:block;font-size:11px;opacity:.75;margin-top:1px}
 #flash small{font-size:24px}
 #rainbow{display:none;flex:none}
-/* ---------- art style: INKED POSTER (default). Classic neon = same page without body.poster ---------- */
+/* ---------- art style: INKED POSTER (the only style; body always carries the poster class) ---------- */
 body.poster{--cy:#f4e6c8;--mg:#e2622b;--am:#f2b33d;--ink:#17383f;--panel:#f4e6c8;background:#17383f;color:#f4e6c8;
   font-family:-apple-system,"SF Pro Display","Inter Display","Inter","Helvetica Neue","Arial Black",Arial,sans-serif;font-weight:900}
 body.poster button{letter-spacing:1px;color:#f4e6c8;border:3px solid #f4e6c8;border-radius:14px;background:none;box-shadow:none}
@@ -280,7 +280,6 @@ body.poster #totals .og b.reel.spinning{background:#17383f;color:#f2b33d;box-sha
 .newbest{font-size:20px!important;color:#f2b33d;letter-spacing:2px!important;margin:4px 0;animation:blink .5s steps(2) 6}
 .dots{display:flex;gap:6px;justify-content:center;margin:2px 0 10px}.dots i{width:9px;height:9px;border-radius:50%;background:rgba(244,230,200,.3)}.dots i.on{background:#f2b33d}
 .slcard{background:var(--panel);color:#17383f;border-radius:18px;padding:14px;box-shadow:5px 5px 0 #e2622b}
-body:not(.poster) .slcard{color:#e6ecff;border:2px solid var(--cy)}
 .slcard h3{font-size:22px;line-height:1.1;margin-bottom:8px}.slcard h3 small{display:block;font-size:11px;letter-spacing:3px;opacity:.7}
 .sart{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center;margin:8px 0;min-height:40px}
 /* v2.1 bot cards and shape previews */
@@ -316,7 +315,6 @@ body:not(.poster) .slcard{color:#e6ecff;border:2px solid var(--cy)}
   position:relative;z-index:1;margin:0 -4px -6px}
 .stall.s1 .awn{background:repeating-linear-gradient(90deg,#3aa7a3 0 18px,#f4e6c8 18px 36px)}.stall.s2 .awn{background:repeating-linear-gradient(90deg,#f2b33d 0 18px,#f4e6c8 18px 36px)}.stall.s3 .awn{background:repeating-linear-gradient(90deg,#4f9a5a 0 18px,#e6d7ae 18px 36px)}
 .sbody{display:flex;gap:10px;align-items:center;background:#f4e6c8;color:#17383f;border-radius:0 0 14px 14px;padding:14px 10px 10px;box-shadow:4px 4px 0 rgba(0,0,0,.4)}
-body:not(.poster) .sbody{background:var(--panel);color:#e6ecff;border:1.5px solid #3c4680}
 .sicon{flex:none;width:46px;height:46px;border-radius:12px;background:#17383f;display:flex;align-items:center;justify-content:center}.sicon svg{width:34px;height:34px}
 .stall.sold{opacity:.5}
 body.poster .sbody button{color:#f4e6c8;background:#e2622b;border-color:#e2622b;flex:none;font-size:14px;padding:8px 10px}
@@ -328,7 +326,6 @@ body.poster .sbody button{color:#f4e6c8;background:#e2622b;border-color:#e2622b;
 body.poster #quitBtn{border-width:2px;border-radius:10px;background:#102a30}
 #quitDlg{position:absolute;inset:0;z-index:20;display:none;align-items:center;justify-content:center;background:rgba(10,20,24,.72)}
 .qbox{display:flex;flex-direction:column;gap:10px;align-items:stretch;background:#f4e6c8;color:#17383f;border-radius:18px;padding:18px 20px;box-shadow:6px 6px 0 #e2622b;min-width:250px;text-align:center}
-body:not(.poster) .qbox{background:var(--panel);color:#e6ecff;border:2px solid var(--cy)}
 .qbox b{font-size:26px;letter-spacing:2px}.qbox small{font-family:ui-monospace,Menlo,monospace;font-size:11px;font-weight:700;margin-top:-6px;opacity:.8}
 body.poster .qbox button{color:#17383f;border-color:#17383f}body.poster .qbox button.pri{color:#f4e6c8;border-color:#e2622b}
 #tools{position:absolute;left:50%;top:20px;transform:translateX(-50%);display:flex;gap:6px;z-index:3}
@@ -368,7 +365,6 @@ body.poster #dials button,body.poster #shapes button{background:#102a30;border-w
 #hand.palC .tile.tool{background:#2a5a63}
 #hand.palC .tile.tool span{color:#f4e6c8}
 #hand.palC .tile.sel:before{inset:-4px;border-radius:17px}
-body:not(.poster) #hand.palC .tile{background:#141a3c;border:1.5px solid #3c4680}body:not(.poster) #hand.palC .tile span{color:#e6ecff}
 /* coloured tool buttons */
 #tools{gap:7px}
 #tools button{padding:4px 9px 4px 5px;font-size:12px;letter-spacing:.5px;border-width:0!important;border-radius:14px!important;color:#17383f!important;box-shadow:3px 3px 0 rgba(0,0,0,.45);align-items:center;gap:4px}
@@ -424,7 +420,6 @@ body.poster #totals .big .reel.sreel.spinning{filter:blur(.5px)}
 .mcard b{display:block;font-size:9px;letter-spacing:1px;opacity:.7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:120px}
 .mcard .ml{display:flex;align-items:center;gap:4px;line-height:1.25}.mcard .chip{width:10px;height:10px;border:0;display:inline-block}
 .mcard .mn{flex:1;font-size:10px}.mcard .mp{color:#d9471f;font-size:14px}
-body:not(.poster) .mcard{background:var(--panel);color:#e6ecff;border:1.5px solid var(--cy)}
 #mid.lowbots #bot_hot{top:auto;bottom:6px;left:56px}#mid.lowbots #bot_chill{top:auto;bottom:6px;right:56px}
 .oline .pk{order:2;display:inline-flex;align-items:center;gap:2px;font-size:.34em;line-height:1;flex:none}
 .oline .pk.no{background:#d9471f;color:#f4e6c8;border-radius:5px;padding:2px 4px;letter-spacing:.5px}
