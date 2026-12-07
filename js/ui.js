@@ -86,7 +86,7 @@ function planetScale() { // v2.0: shrink the planet a little when its moons need
   if (!round || !round.moons || !round.moons.length) return 1;
   var mx = 0; round.moons.forEach(function (m) { mx = Math.max(mx, m.order.size); });
   var full = L.D * (round.queue[0].size || 1), n = round.moons.length;
-  return Math.min(1, (L.vw - 24) / (full * (1 + (n === 1 ? mx : mx * 0.6)) + 18));
+  return Math.min(1, (L.aw - 24) / (full * (1 + (n === 1 ? mx : mx * 0.6)) + 18));
 }
 function drawBaseOver(b, o, g, S) { // empty squares, grid lines and the outline for a planet or a moon
   var G = g.G, i, x, y, xg, yg, lw = Math.max(2, Math.round(S * 0.16)), oc = outlineCol(), dotted = oc === "dotted";
@@ -230,14 +230,16 @@ function drawFog(now) { // boss "fog": the planet is hidden except near where th
 function layout() {
   if (paint) { pendingLayout = true; return; }
   pendingLayout = false;
-  var dpr = Math.min(3, window.devicePixelRatio || 1), vw = window.innerWidth, vh = window.innerHeight, inGame = $("game").classList.contains("on");
+  var dpr = Math.min(3, window.devicePixelRatio || 1), vw = window.innerWidth, vh = window.innerHeight, aw = document.body.clientWidth || vw, inGame = $("game").classList.contains("on");
   ghostEl.width = Math.round(vw * dpr); ghostEl.height = Math.round(vh * dpr); ghostEl.style.width = vw + "px"; ghostEl.style.height = vh + "px";
-  var D = Math.round(vw * CONFIG.canvasDiameterPct / 100), shrunk = false;
+  // v2.1: on a wide screen (desktop) the game sits in a phone-width column, so the planet and palette are sized to the column (aw), not the window.
+  // The space backdrop and the brush ghost still cover the whole window.
+  var D = Math.round(aw * CONFIG.canvasDiameterPct / 100), shrunk = false;
   if (inGame) { var avail = $("mid").clientHeight - 30; if (avail > 60 && D > avail) { D = avail; shrunk = true; } }
-  if (inGame && spec && (spec.dialSize || spec.dialShape)) { var side = 8 + (spec.dialSize ? 36 : 0) + (spec.dialShape ? 36 : 0); if (D > vw - 2 * side) { D = vw - 2 * side; shrunk = true; } }
-  var pal = CONFIG.paletteLayout, tw = Math.max(48, Math.min(96, Math.floor((vw - 16 - 54 - 12 - 3 * 8 - (pal === "b" ? 10 : 0)) / 4))), th = pal === "a" ? 34 : 46;
-  var changed = !L || L.vw !== vw || L.vh !== vh || L.dpr !== dpr || !L.bgOk;
-  L = { dpr: dpr, vw: vw, vh: vh, D: D, Dp: Math.round(D * dpr), cw: 0, ch: 0, cwPx: D * 0.36, chPx: D * 0.54, hw: tw, hh: th, shrunk: shrunk, bgOk: true };
+  if (inGame && spec && (spec.dialSize || spec.dialShape)) { var side = 8 + (spec.dialSize ? 36 : 0) + (spec.dialShape ? 36 : 0); if (D > aw - 2 * side) { D = aw - 2 * side; shrunk = true; } }
+  var pal = CONFIG.paletteLayout, tw = Math.max(48, Math.min(96, Math.floor((aw - 16 - 54 - 12 - 3 * 8 - (pal === "b" ? 10 : 0)) / 4))), th = pal === "a" ? 34 : 46;
+  var changed = !L || L.vw !== vw || L.aw !== aw || L.vh !== vh || L.dpr !== dpr || !L.bgOk;
+  L = { dpr: dpr, vw: vw, aw: aw, vh: vh, D: D, Dp: Math.round(D * dpr), cw: 0, ch: 0, cwPx: D * 0.36, chPx: D * 0.54, hw: tw, hh: th, shrunk: shrunk, bgOk: true };
   if (changed) drawSpace();
   buildTextures();
   if (round && inGame) {
@@ -521,16 +523,16 @@ function toScreen(c, gx, gy) {
     e.preventDefault();
     if (phase !== "play" || paint) return;
     if (spec.undo) { undoStack.push(snapGrid(round)); if (undoStack.length > 6) undoStack.shift(); }
-    var tgt = moonAt(e.clientX, e.clientY - CONFIG.brushOffsetY); // v2.0: a moon under the finger gets painted instead of the planet
+    var off = brushOff(e), tgt = moonAt(e.clientX, e.clientY - off); // v2.0: a moon under the finger gets painted instead of the planet
     if (bucketArmed && !round.bucketUsed) { // fill bucket: one tap floods the connected same-terrain area
       var mv = tgt >= 0 ? moonViews[tgt] : null, body = mv ? mv.m : null;
-      var gp = mv ? toGridMoon(mv, e.clientX, e.clientY - CONFIG.brushOffsetY) : toGrid(wrapCentre(), e.clientX, e.clientY - CONFIG.brushOffsetY), gx = Math.floor(gp.x), gy = Math.floor(gp.y), G = (body || round).grid.G;
+      var gp = mv ? toGridMoon(mv, e.clientX, e.clientY - off) : toGrid(wrapCentre(), e.clientX, e.clientY - off), gx = Math.floor(gp.x), gy = Math.floor(gp.y), G = (body || round).grid.G;
       var ch = gx >= 0 && gy >= 0 && gx < G && gy < G ? bucketFill(round, gy * G + gx, activeId(), body) : [];
       if (!ch.length) { if (spec.undo) undoStack.pop(); AudioSys.sfx("bonk"); Haptic.error(); return; }
       bucketArmed = false; AudioSys.sfx("drop"); Haptic.confirm(); afterPaint(ch, mv); refreshTools(); return;
     }
     try { mid.setPointerCapture(e.pointerId); } catch (err) { }
-    paint = { id: e.pointerId, x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, c: wrapCentre(), buzz: false, body: tgt };
+    paint = { id: e.pointerId, x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, c: wrapCentre(), buzz: false, body: tgt, off: off };
     Haptic.paint();
   });
   mid.addEventListener("pointermove", function (e) { if (paint && e.pointerId === paint.id) { paint.x = e.clientX; paint.y = e.clientY; if (paint.buzz) { paint.buzz = false; Haptic.paint(); } } });
@@ -568,8 +570,9 @@ function toScreen(c, gx, gy) {
     peekUsed = true; peekUntil = round.elapsed + CONFIG.peekSec; $("peekBtn").classList.remove("own"); AudioSys.sfx("coin");
   });
 })();
+function brushOff(e) { return e.pointerType === "touch" ? CONFIG.brushOffsetY : 0; } // v2.1: lift the brush above a finger, but paint right under a mouse or pen
 function doSpray(now) {
-  var off = CONFIG.brushOffsetY, id = activeId(), empty = brushWell !== null && !id, changed = [], s, c, k, px, py, steps, dist, a, b, rad;
+  var off = paint.off, id = activeId(), empty = brushWell !== null && !id, changed = [], s, c, k, px, py, steps, dist, a, b, rad;
   if (paint.body >= 0) { // painting a moon: its own grid, a brush a third of the moon's radius
     var v = moonViews[paint.body]; if (!v) { paint.lx = paint.x; paint.ly = paint.y; return; }
     a = toGridMoon(v, paint.lx, paint.ly - off); b = toGridMoon(v, paint.x, paint.y - off); rad = moonBrushRad(round, v.m);
@@ -630,7 +633,7 @@ function drawCursor() {
     gctx.fillStyle = "rgba(255,74,42,.25)"; gctx.fill();
   }
   if (!paint) return;
-  var x = paint.x, y = paint.y - CONFIG.brushOffsetY, col = TCOL[activeId()] || "#f4e6c8";
+  var x = paint.x, y = paint.y - paint.off, col = TCOL[activeId()] || "#f4e6c8";
   if (paint.body >= 0 && moonViews[paint.body]) { var mv = moonViews[paint.body], mr = moonBrushRad(round, mv.m) * mv.cv.getBoundingClientRect().width / mv.m.grid.G; gctx.strokeStyle = "rgba(5,6,15,.8)"; gctx.lineWidth = 4; gctx.beginPath(); gctx.arc(x, y, mr, 0, 7); gctx.stroke(); gctx.strokeStyle = col; gctx.lineWidth = 2; gctx.stroke(); return; }
   var a = spinAng * Math.PI / 180;
   function outline(X, Y) {
