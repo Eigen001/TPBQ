@@ -231,19 +231,22 @@ const baseSpec = { n: 3, shapes: ["circle"], sizeMin: 100, sizeMax: 100, tier2: 
     for (let visit = 0; visit < 8; visit++) {
       const offers = ctx.storeOffers(run, meta, cfg, rr);
       if (offers.length > 3 || new Set(offers).size !== offers.length) bad.push("slots");
+      if (offers.filter((id) => id.startsWith("union")).length > 1) bad.push("two unions");
       offers.forEach((id) => {
         if (id.indexOf(":") >= 0) bad.push("bots/recipes sold");
         if (id === "brush" && run.items.brush >= 3) bad.push("brush stack");
         if (id === "time" && run.items.time >= 3) bad.push("time stack");
         if (id === "well2") bad.push("well2 sold");
-        if (!["brush", "time"].includes(id) && run.items[id]) bad.push("owned once");
+        if (!["brush", "time"].includes(id) && !(id in ctx.STACKS) && run.items[id]) bad.push("owned once");
+        if (id in ctx.STACKS && run.items[id] >= ctx.STACKS[id]) bad.push("stack cap");
+        if (id.startsWith("union") && run.items.unions[+id.slice(5)]) bad.push("union owned");
       });
       const w = run.wallet; if (offers.length && ctx.buyItem(run, offers[0], cfg, meta) && run.wallet >= w) bad.push("no charge");
       run.wallet += 40;
     }
   }
   ok("10a 300 runs x 8 visits: offers always eligible", bad.length === 0, [...new Set(bad)]);
-  ok("10a2 store has 19 items (rainbow added), no second well", ctx.storeItems(cfg).length === 19 && !ctx.storeItems(cfg).some((x) => x.id === "well2"));
+  ok("10a2 store has 31 items (v2.1: 6 stackable money items + 6 Handshake Agreements), no second well", ctx.storeItems(cfg).length === 31 && !ctx.storeItems(cfg).some((x) => x.id === "well2"));
   const run = ctx.newRun(meta, cfg, rng(1)); run.wallet = 1000;
   let n = 0; while (ctx.buyItem(run, "brush", cfg)) n++;
   let t = 0; while (ctx.buyItem(run, "time", cfg)) t++;
@@ -308,7 +311,7 @@ const baseSpec = { n: 3, shapes: ["circle"], sizeMin: 100, sizeMax: 100, tier2: 
 {
   let okAll = true;
   for (const s of ctx.SHAPE_NAMES) { const g = ctx.makeGrid(50, s); if (g.total < 300) okAll = false; }
-  ok("12a 20 shapes (incl. donut), all substantial", ctx.SHAPE_NAMES.length === 20 && okAll);
+  ok("12a 25 orderable shapes (cloud retired), all substantial", ctx.SHAPE_NAMES.length === 25 && !ctx.SHAPE_NAMES.includes("cloud") && okAll);
   ok("12a2 shape sets only use real shapes", Object.values(ctx.SHAPE_SETS).flat().every((x) => ctx.SHAPES[x]));
   const o = { size: 0.65, shape: "circle" }; ok("12b grid scales with planet size (cell size constant)", ctx.gridFor(o, cfg).G === Math.round(75 * 0.65));
   const big = ctx.createPaintRound(cfg, baseSpec, rng(1)), small = ctx.createPaintRound(cfg, { ...baseSpec, sizeMin: 65, sizeMax: 65 }, rng(1));
@@ -352,13 +355,13 @@ const baseSpec = { n: 3, shapes: ["circle"], sizeMin: 100, sizeMax: 100, tier2: 
     if (bots !== wantBots) bad.push("bots only from draws");
   }
   ok("13h 400 runs: G1 fixed, each later galaxy adds exactly one twist (recipes twist = 2 makeable mixes)", bad.length === 0, [...new Set(bad)]);
-  const run = ctx.newRun(meta, cfg, rng(7)); run.comps = ["shapes:basic", "shapes:suits", "bot:low"]; run.level = 12; ctx.catchUpGalaxies(run, cfg, rng(1));
+  const run = ctx.newRun(meta, cfg, rng(7)); run.comps = ["shapes:basic", "shapes:royal", "bot:low"]; run.level = 12; ctx.catchUpGalaxies(run, cfg, rng(1));
   const sp = ctx.levelSpec(run, meta, cfg);
-  ok("13i complications stack (G4 has basic + suits + low bot; sizes always vary)", sp.sizeMin === 65 && sp.shapes.includes("heart") && sp.shapes.includes("circle") && run.owned.bots.low && sp.n === 5 && run.galaxies.length === 4);
+  ok("13i complications stack (G4 has basic + royal + low bot; sizes always vary)", sp.sizeMin === 65 && sp.shapes.includes("heart") && sp.shapes.includes("circle") && run.owned.bots.low && sp.n === 5 && run.galaxies.length === 4);
   run.level = 4; const sp2 = ctx.levelSpec(run, meta, cfg);
-  ok("13j G2 only has the first complication; terrain count 4", sp2.sizeMin === 65 && sp2.shapes.includes("kite") && !sp2.shapes.includes("heart") && sp2.n === 4);
-  ok("13j2 pool: 4 bots, 3 shape sets, recipes, picky, moons; no size", !ctx.COMPLICATIONS.includes("size") && ctx.COMPLICATIONS.length === 10 && ctx.COMPLICATIONS.includes("recipes") && ctx.COMPLICATIONS.includes("moons"));
-  ok("13k terrain counts 3/4/5/5", cfg.galaxyTerrains.join() === "3,4,5,5");
+  ok("13j G2 only has the first complication; still 3 terrains (v2.1)", sp2.sizeMin === 65 && sp2.shapes.includes("capsule") && !sp2.shapes.includes("heart") && sp2.n === 3);
+  ok("13j2 pool: 4 bots, 4 shape sets, recipes, picky, moons; no size", !ctx.COMPLICATIONS.includes("size") && ctx.COMPLICATIONS.length === 11 && ctx.COMPLICATIONS.includes("recipes") && ctx.COMPLICATIONS.includes("moons"));
+  ok("13k terrain counts 3/3/4/5 (v2.1)", cfg.galaxyTerrains.join() === "3,3,4,5");
   // auto-finish never gives leftovers to unordered terrains
   const g = ctx.makeGrid(20, "square"), ord = { basePay: 5, slots: [{ terrain: 1, pct: 50 }, { terrain: 2, pct: 50 }] };
   for (let i = 0; i < 200; i++) g.cells[i] = 1; for (let i = 200; i < 380; i++) g.cells[i] = 2; for (let i = 380; i < 390; i++) g.cells[i] = 6; // 10 blanks, 10 unordered
@@ -446,6 +449,7 @@ const baseSpec = { n: 3, shapes: ["circle"], sizeMin: 100, sizeMax: 100, tier2: 
   ok("16d offers stay unique and full-size", new Set(ctx.buyReroll(r2, o2, 0, cfg, meta, rng(3))).size === 3);
   const r3 = ctx.newRun(meta, cfg, rng(9)); r3.wallet = 50; Object.keys(r3.items).forEach((k) => { if (k !== "brush" && k !== "time") r3.items[k] = k === "shield" ? 2 : true; }); r3.items.peek = false; r3.items.undo = false; r3.items.tip = false;
   ctx.storeItems(cfg).forEach((it) => { if (it.id === "brush" || it.id === "time") r3.items[it.id] = 3; });
+  Object.keys(ctx.STACKS).forEach((k) => { r3.items[k] = ctx.STACKS[k]; }); r3.items.unions = {}; ctx.BASES.forEach((t) => { r3.items.unions[t] = true; });
   const o3 = ctx.storeOffers(r3, meta, cfg, rng(4));
   ok("16e no reroll when nothing else is left to offer", o3.length === 3 && !ctx.canReroll(r3, o3, 0, cfg, meta) && ctx.buyReroll(r3, o3, 0, cfg, meta, rng(1)) === null);
 }
@@ -499,7 +503,7 @@ const baseSpec = { n: 3, shapes: ["circle"], sizeMin: 100, sizeMax: 100, tier2: 
   const mk = () => { const r = ctx.newRun(meta, cfg2, rng(5)); r.level = 3; return r; };
   const g1 = ctx.enterGalaxy(mk(), 1, cfg2, rng(777)), g2 = ctx.enterGalaxy(mk(), 1, cfg2, rng(777));
   ok("18i same seed gives the same galaxy intro", JSON.stringify(g1) === JSON.stringify(g2));
-  const r1 = mk(), sp = ctx.levelSpec(r1, meta, cfg2), a = ctx.createPaintRound(cfg2, sp, rng(4242)), b = ctx.createPaintRound(cfg2, sp, rng(4242));
+  const r1 = mk(), sp = ctx.levelSpec(r1, meta, cfg2), a = ctx.createPaintRound(cfg2, sp, rng(4242)), b = ctx.createPaintRound(cfg2, ctx.levelSpec(mk(), meta, cfg2), rng(4242)); // v2.1: each run keeps its own used-name list
   ok("18j same seed gives the same planets and orders", JSON.stringify(a.queue.slice(0, 5)) === JSON.stringify(b.queue.slice(0, 5)));
 }
 {
@@ -549,24 +553,28 @@ const baseSpec = { n: 3, shapes: ["circle"], sizeMin: 100, sizeMax: 100, tier2: 
 }
 { // ---------- v2.0: company levels and unlocks ----------
   const c = JSON.parse(JSON.stringify(ctx.CONFIG_DEFAULTS));
-  ok("23a level costs 150, 200 ... 550; all unlocks at 3,150 stars = level 10 (cap)", [1, 2, 9].map((L) => ctx.levelCost(L, c)).join() === "150,200,550" && ctx.starsForLevel(10, c) === 3150 && ctx.levelFor(3149, c) === 9 && ctx.levelFor(3150, c) === 10 && ctx.levelFor(99999, c) === 10);
+  ok("23a level costs 150, 200 ... 600; all unlocks at 3,750 stars = level 11 (cap)", [1, 2, 10].map((L) => ctx.levelCost(L, c)).join() === "150,200,600" && ctx.starsForLevel(11, c) === 3750 && ctx.levelFor(3749, c) === 10 && ctx.levelFor(3750, c) === 11 && ctx.levelFor(99999, c) === 11);
   const p = ctx.levelProgress(46, c), p2 = ctx.levelProgress(150, c);
   ok("23b progress inside a level", p.level === 1 && p.into === 46 && p.need === 150 && p2.level === 2 && p2.into === 0 && p2.need === 200);
-  const u1 = ctx.unlocksFor(1), u2 = ctx.unlocksFor(2), u10 = ctx.unlocksFor(10);
+  const u1 = ctx.unlocksFor(1), u2 = ctx.unlocksFor(2), u10 = ctx.unlocksFor(11);
   ok("23c starting kit: Forest, Desert, Sea, Hills, ChillBot, basic shapes", u1.bases.join() === "1,2,3,6" && Object.keys(u1.bots).join() === "chill" && Object.keys(u1.shapes).join() === "basic" && !u1.picky && !u1.moons);
-  ok("23d level 2 = Lake, level 10 = everything", u2.bases.join() === "1,2,3,4,6" && u10.bases.join() === "1,2,3,4,5,6" && Object.keys(u10.bots).length === 4 && u10.picky && u10.moons && Object.keys(u10.shapes).length === 3);
-  ok("23e unlock order", ctx.UNLOCKS.join() === "base:4,bot:hot,shapes:suits,base:5,bot:low,shapes:sharp,bot:high,picky,moons");
+  ok("23d level 2 = Lake, level 11 = everything", u2.bases.join() === "1,2,3,4,6" && u10.bases.join() === "1,2,3,4,5,6" && Object.keys(u10.bots).length === 4 && u10.picky && u10.moons && Object.keys(u10.shapes).length === 4);
+  ok("23e unlock order (v2.1)", ctx.UNLOCKS.join() === "base:4,shapes:geometric,bot:hot,shapes:royal,base:5,bot:low,shapes:sharp,bot:high,picky,moons");
   ok("23f station tiers: 1, then 2nd at L2, 3rd at L4, 4th at L6, 5th at L9", [1, 2, 3, 4, 5, 6, 8, 9, 10].map(ctx.stationTiers).join() === "1,2,2,3,3,4,4,5,5");
   const m = ctx.newMeta(), run = ctx.newRun(m, c, rng(1)); run.points = 160; ctx.endRun(run, m, c);
   ok("23g a run's stars become notoriety, levels and a guaranteed Lake", m.notoriety === 160 && run.levelUps.length === 1 && run.levelUps[0].unlock === "base:4" && m.pendingBases.join() === "4");
   const r2 = ctx.newRun(m, c, rng(2));
   ok("23h next run has Lake, ordered more often, and the pending list is cleared", r2.unl.bases.includes(4) && r2.boostBases.join() === "4" && m.pendingBases.length === 0 && ctx.levelSpec(r2, m, c).featured.includes(4));
   r2.points = 200; ctx.endRun(r2, m, c);
-  ok("23i HotBot unlock is guaranteed in the next run", m.pendingTwists.join() === "bot:hot" && ctx.newRun(m, c, rng(3)).comps.includes("bot:hot"));
+  ok("23i GEOMETRIC unlock is guaranteed in the next run", m.pendingTwists.join() === "shapes:geometric" && ctx.newRun(m, c, rng(3)).comps.includes("shapes:geometric"));
   let first = 0; for (let i = 0; i < 200; i++) { const r = ctx.newRun(ctx.newMeta(), c, rng(i)); if ([...r.comps].sort().join() === "bot:chill,recipes,shapes:basic") first++; }
   ok("23j every first run draws ChillBot, basic shapes and recipes", first === 200);
   const big = ctx.newMeta(); big.notoriety = 99999; let seen = new Set(); for (let i = 0; i < 300; i++) ctx.newRun(big, c, rng(i)).comps.forEach((x) => seen.add(x));
-  ok("23k at level 10 every twist can be drawn", seen.size === 10, [...seen]);
+  ok("23k at level 11 every twist can be drawn", seen.size === 11, [...seen]);
+  const old = { comps: ["bot:chill", "shapes:suits"], galaxies: [{ comp: null }, { comp: "shapes:suits" }], pendingTwists: ["shapes:suits"], seen: { "gal:shapes:suits": true } };
+  ctx.migrateSetKeys(old);
+  ok("23l v2.1: old SUITS saves become ROYAL", old.comps[1] === "shapes:royal" && old.galaxies[1].comp === "shapes:royal" && old.pendingTwists[0] === "shapes:royal" && old.seen["gal:shapes:royal"] && !old.seen["gal:shapes:suits"]);
+  ok("23m v2.1 shape sets", ctx.SHAPE_SETS.basic.join() === "square,semicircle,rectangle,oval,donut,capsule" && ctx.SHAPE_SETS.geometric.join() === "triangle,teardrop,pentagon,hexagon,octagon,trapezoid" && ctx.SHAPE_SETS.royal.join() === "heart,club,spade,diamond,crown,clover,chalice" && ctx.SHAPE_SETS.sharp.join() === "kite,crescent,cross,star,burst" && !ctx.SHAPE_SETS.suits);
 }
 { // ---------- v2.0: four starting terrains, order sizes, bosses ----------
   const c = JSON.parse(JSON.stringify(ctx.CONFIG_DEFAULTS)), meta = ctx.newMeta();
@@ -646,6 +654,57 @@ const baseSpec = { n: 3, shapes: ["circle"], sizeMin: 100, sizeMax: 100, tier2: 
   ok("27g saves: run format v3", ctx.newRun(meta, c, rng(1)).v === 3);
   const ar = ctx.arcadeSpec({ ...c, arcadeCount: 3, arcadePicky: true, arcadeMoons: true, arcadeLake: false }, true);
   ok("27h arcade toggles: no picky with 3 terrains, Lake can be switched off", !ar.picky && ar.moons && !ctx.basesOf(ar.owned).includes(4));
+}
+{ // ---------- v2.1: naming ----------
+  const c = JSON.parse(JSON.stringify(ctx.CONFIG_DEFAULTS));
+  let dup = 0, goofy = 0, human = 0, dead = 0;
+  for (let k = 0; k < 200; k++) { const used = {}, r = rng(k + 1), seen = new Set(); for (let i = 0; i < 150; i++) { const n = ctx.alienName(r, used); if (seen.has(n)) dup++; seen.add(n); } }
+  const r = rng(99); for (let i = 0; i < 20000; i++) { const n = ctx.alienNameOnce(r); if (ctx.DEADPAN_ALIENS.includes(n)) dead++; else if (ctx.HUMAN_FIRST.some((f) => n.includes(" " + f + " "))) human++; else goofy++; }
+  ok("24a no customer name repeats in a run of 150", dup === 0);
+  ok("24b patrons about 56% goofy, 22% human, 22% deadpan", Math.abs(goofy / 20000 - 0.56) < 0.02 && Math.abs(human / 20000 - 0.22) < 0.02 && Math.abs(dead / 20000 - 0.22) < 0.02, [goofy, human, dead]);
+  ok("24c 40 deadpan office names", ctx.DEADPAN_ALIENS.length === 40);
+  const all = Object.values(ctx.SHAPE_SETS).flat();
+  ok("24d every non-circle shape has 4-6 themed names", all.every((s) => ctx.PLANET_THEMES[s] && ctx.PLANET_THEMES[s].length >= 4 && ctx.PLANET_THEMES[s].length <= 6) && !ctx.PLANET_THEMES.circle && !JSON.stringify(ctx.PLANET_THEMES).includes("Lunch Tray"));
+  let themed = 0; const r2 = rng(5); for (let i = 0; i < 10000; i++) { const n = ctx.planetName(r2, "crown"); if (ctx.PLANET_THEMES.crown.includes(n)) themed++; }
+  ok("24e about 35% of shaped planets get a themed name", Math.abs(themed / 10000 - 0.35) < 0.03, themed);
+  const r3 = rng(3); let circ = 0; for (let i = 0; i < 2000; i++) if (Object.values(ctx.PLANET_THEMES).flat().includes(ctx.planetName(r3, "circle"))) circ++;
+  ok("24f circles never get themed names", circ === 0);
+  const r4 = rng(8), mn = []; for (let i = 0; i < 400; i++) mn.push(ctx.moonName(r4, "Glorbax", "crown"));
+  ok("24g moon names: real, deadpan and built from parent + shape word", mn.some((n) => ctx.REAL_MOONS.includes(n)) && mn.some((n) => ctx.DEADPAN_MOONS.includes(n)) && mn.some((n) => n.includes("Glorbax") && n.includes("Crownlet")));
+  const meta = ctx.newMeta(); meta.notoriety = 99999; const run = ctx.newRun(meta, c, rng(4)); run.level = 13; ctx.catchUpGalaxies(run, c, rng(4));
+  const sp = ctx.levelSpec(run, meta, c); sp.moons = true; sp.moonChance = 1; const rr = rng(6); let mOk = true;
+  for (let i = 0; i < 30; i++) { const o = ctx.generateOrder(sp, c, rr); if (o.moons && o.moons.some((m) => !m.name)) mOk = false; }
+  ok("24h every moon on an order has a name, and the run remembers customer names", mOk && Object.keys(run.usedNames).length >= 30);
+}
+{ // ---------- v2.1: stackable money items and Handshake Agreements ----------
+  const c = JSON.parse(JSON.stringify(ctx.CONFIG_DEFAULTS)), meta = ctx.newMeta(), run = ctx.newRun(meta, c, rng(2)); run.wallet = 500;
+  const price = (id) => ctx.storeItems(c, run).find((x) => x.id === id).price;
+  ok("25a stackables cost 50% more per copy owned", price("streak") === 20 && ctx.buyItem(run, "streak", c, meta) && price("streak") === 30 && run.items.streak === 1);
+  run.items.streak = 3; ok("25b stack caps hold", !ctx.itemEligible(run, "streak", c, meta) && ctx.itemEligible(run, "options", c, meta));
+  ok("25c agreements cost 15, only for terrains you have, once each", price("union1") === 15 && !ctx.itemEligible(run, "union5", c, meta) && ctx.buyItem(run, "union1", c, meta) && run.items.unions[1] && !ctx.itemEligible(run, "union1", c, meta));
+  const order = { slots: [{ terrain: 1, pct: 50 }, { terrain: 3, pct: 30 }, { terrain: 2, pct: 20 }] };
+  const mk = (money, timeLeft) => ({ money, streak: 0, timeLeft: timeLeft === undefined ? 50 : timeLeft, luck: money.lucky ? rng(1) : null });
+  let r = mk({ unions: { 1: true } }), f = { paid: 10, blendGi: 2 }; ctx.moneyExtras(r, f, order);
+  ok("25d Forest Union pays +50% when forest is the biggest share", f.extras.union === 5);
+  f = { paid: 10, blendGi: 2 }; ctx.moneyExtras(mk({ unions: { 3: true } }), f, order);
+  ok("25e but not when it isn't", !f.extras.union);
+  f = { paid: 10, blendGi: 2 }; ctx.moneyExtras(mk({ unions: { 14: true, 3: true } }), f, { slots: [{ terrain: 14, pct: 60 }, { terrain: 3, pct: 40 }] });
+  ok("25f a tier-2 biggest share never counts", !f.extras.union);
+  r = mk({ streak: 1 }); const pays = [0, 1, 1, 3, 1].map((g) => { const ff = { paid: 20, blendGi: g }; ctx.moneyExtras(r, ff, order); return ff.extras.streak || 0; });
+  ok("25g Hot Streak: +5% per step in a row, reset by a lower grade", pays.join() === "0,1,2,0,0", pays);
+  f = { paid: 8, blendGi: 2 }; ctx.moneyExtras(mk({ overtime: 1 }, 9), f, order); const f2 = { paid: 8, blendGi: 2 }; ctx.moneyExtras(mk({ overtime: 1 }, 11), f2, order);
+  ok("25h Overtime pays double in the last 10 s only", f.extras.overtime === 8 && !f2.extras.overtime);
+  r = mk({ lucky: 1 }); let hits = 0; for (let i = 0; i < 4000; i++) { const ff = { paid: 10, blendGi: 2 }; ctx.moneyExtras(r, ff, order); if (ff.extras.lucky === 20) hits++; }
+  ok("25i Lucky Coin: about 5% of planets pay triple", Math.abs(hits / 4000 - 0.05) < 0.015, hits);
+  f = { paid: 20, blendGi: 2 }; ctx.moneyExtras(mk({ premium: 2 }), f, { slots: [{ terrain: 10, pct: 50 }, { terrain: 3, pct: 50 }] }); const f3 = { paid: 20, blendGi: 2 }; ctx.moneyExtras(mk({ premium: 2 }), f3, order);
+  ok("25j Premium Paint: +10% per copy on orders with a tier-2 terrain", f.extras.premium === 4 && !f3.extras.premium);
+  const sv = ctx.newRun(meta, c, rng(3)); sv.wallet = 50; sv.items.savings = 2; sv.level = 4;
+  ok("25k Savings Account pays 10% per copy once per visit", ctx.storeVisit(sv) === 10 && sv.wallet === 60 && ctx.storeVisit(sv) === 0);
+  const m2 = ctx.newMeta(), so = ctx.newRun(m2, c, rng(4)); so.points = 100; so.items.options = 3;
+  ok("25l Stock Options add HQ stock at run end", ctx.endRun(so, m2, c) === 13 && m2.stock === 13);
+  const m3 = ctx.newMeta(); m3.hq.slots4 = true; m3.hq.slots5 = true; let two = 0;
+  for (let i = 0; i < 300; i++) { const rr = ctx.newRun(m3, c, rng(i)); rr.items.streak = 3; rr.items.savings = 3; rr.items.options = 99; rr.items.overtime = 3; rr.items.lucky = 4; rr.items.premium = 3; const o = ctx.storeOffers(rr, m3, c, rng(i + 7)); if (o.filter((x) => x.startsWith("union")).length > 1) two++; }
+  ok("25m never more than one agreement on a shelf, even a 5-slot one", two === 0);
 }
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

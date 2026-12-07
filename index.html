@@ -208,6 +208,7 @@ body.poster .hist{border-top-color:rgba(244,230,200,.4)}
 #startRow0{display:flex;gap:10px}#startRow0 button{font-size:18px;padding:9px 24px}
 #startRow{flex-wrap:wrap;justify-content:center}
 #hud{position:absolute;left:8px;right:8px;top:3px;display:flex;justify-content:space-between;font-size:12px;letter-spacing:1px;pointer-events:none;z-index:2}
+#hudL{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:80%}
 .bot{position:absolute;width:46px;height:46px;padding:0;border-radius:50%;z-index:3;display:none;align-items:center;justify-content:center}
 .bot svg{width:26px;height:26px;pointer-events:none}
 .bot.own{display:flex}
@@ -243,6 +244,7 @@ button:disabled{opacity:.35}
 .node.cur{background:#f2b33d;color:#17383f;border-color:#f2b33d}.node.done{opacity:.45}.node.boss{border-color:#ff6a4a}
 .node i{font-style:normal;margin-left:auto;font-size:11px;text-align:right}
 .gal{font-size:12px;letter-spacing:3px;margin:12px 0 4px;opacity:.85}
+.gal .gname{display:block;font-size:19px;letter-spacing:2px;font-family:-apple-system,"Arial Black",sans-serif;font-weight:900}.gal .cnt{display:block;font-size:10px;letter-spacing:2px;opacity:.7}.node .cnt{font-size:9px;letter-spacing:2px;opacity:.7;margin-left:2px}
 .wal{display:flex;justify-content:space-around;font-size:12px;letter-spacing:1px;margin-bottom:10px;text-align:center}
 .wal b{font-size:24px;color:var(--am);display:block}
 .sech{font-size:13px;letter-spacing:3px;margin:18px 0 8px;color:var(--am)}
@@ -281,6 +283,15 @@ body.poster #totals .og b.reel.spinning{background:#17383f;color:#f2b33d;box-sha
 body:not(.poster) .slcard{color:#e6ecff;border:2px solid var(--cy)}
 .slcard h3{font-size:22px;line-height:1.1;margin-bottom:8px}.slcard h3 small{display:block;font-size:11px;letter-spacing:3px;opacity:.7}
 .sart{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center;margin:8px 0;min-height:40px}
+/* v2.1 bot cards and shape previews */
+.botrow{display:flex;align-items:center;gap:10px;justify-content:center;width:100%}.botspr{image-rendering:pixelated;filter:drop-shadow(3px 3px 0 rgba(0,0,0,.25))}
+.botname{display:flex;flex-direction:column;align-items:flex-start;gap:3px;max-width:150px}.botname .bigbot{width:34px;height:34px;border-width:2px}.botname .bigbot svg{width:20px;height:20px}
+.botname b{font-family:-apple-system,"Arial Black",sans-serif;font-size:16px}.botname small{font-size:11px;opacity:.75}
+.recgrid{display:flex;flex-wrap:wrap;justify-content:center;gap:2px 6px;margin-top:4px;width:100%}
+.steps{margin:6px 0 4px 18px;padding:0;font-size:13px;line-height:1.45}.stext .small{font-size:11px;opacity:.8}
+.stall .have{display:inline-block;font-size:9px;letter-spacing:1px;background:#17383f;color:#f2b33d;border-radius:6px;padding:1px 5px;margin-left:4px;vertical-align:middle}
+.uicon{position:relative;display:inline-block;width:100%;height:100%}.uchip{position:absolute;left:8%;top:8%;width:84%;height:84%;border-radius:50%;background-size:cover;border:2px solid #f4e6c8;box-sizing:border-box;image-rendering:pixelated}.uicon svg{position:absolute;left:4%;top:14%;width:92%;height:92%;filter:drop-shadow(1px 1px 0 #17383f)}
+.mgrid{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 10px}.mplan{display:flex;flex-direction:column;align-items:center;font-size:10px}.mplan canvas{filter:drop-shadow(2px 2px 0 rgba(0,0,0,.3))}
 .stext{font-family:ui-monospace,Menlo,monospace;font-size:12px;font-weight:700;line-height:1.55}
 .stext ul{list-style:none}.stext li{margin:0 0 7px;padding-left:14px;position:relative}.stext li:before{content:"";position:absolute;left:0;top:.5em;width:7px;height:7px;border-radius:50%;background:#e2622b}
 .stext b{font-family:-apple-system,"Arial Black",sans-serif;font-weight:900}
@@ -410,7 +421,7 @@ body.poster #totals .big .reel.sreel.spinning{filter:blur(.5px)}
 .moon{position:absolute;z-index:2;pointer-events:none}
 .moon canvas{display:block}
 .mcard{position:absolute;z-index:3;pointer-events:none;background:#f4e6c8;color:#17383f;border-radius:10px;padding:3px 7px 4px;box-shadow:3px 3px 0 #e2622b;font-size:11px;min-width:84px}
-.mcard b{display:block;font-size:9px;letter-spacing:2px;opacity:.7}
+.mcard b{display:block;font-size:9px;letter-spacing:1px;opacity:.7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:120px}
 .mcard .ml{display:flex;align-items:center;gap:4px;line-height:1.25}.mcard .chip{width:10px;height:10px;border:0;display:inline-block}
 .mcard .mn{flex:1;font-size:10px}.mcard .mp{color:#d9471f;font-size:14px}
 body:not(.poster) .mcard{background:var(--panel);color:#e6ecff;border:1.5px solid var(--cy)}
@@ -431,6 +442,7 @@ body:not(.poster) .mcard{background:var(--panel);color:#e6ecff;border:1.5px soli
 #pageTitle .ticon svg.tlogo{width:30px;height:30px;vertical-align:-8px;margin-right:8px}
 .stwrap{position:relative;margin:-12px -12px 0;padding:8px 0 4px;background:#17383f;overflow:hidden}
 .stwrap canvas.sky{position:absolute;inset:0;width:100%;height:100%}
+.stbox{position:relative;width:320px;margin:0 auto}.hqbots{position:absolute;pointer-events:none;image-rendering:pixelated}
 .stimg{position:relative;display:block;margin:0 auto;image-rendering:pixelated;image-rendering:crisp-edges;touch-action:manipulation}
 .sttip{position:absolute;z-index:5;background:#f4e6c8;color:#17383f;border-radius:12px;padding:7px 10px;box-shadow:4px 4px 0 #e2622b;max-width:220px;pointer-events:none;animation:rtip .15s ease-out}
 .sttip b{display:block;font-size:14px;letter-spacing:1px}.sttip small{display:block;font:700 11px ui-monospace,Menlo,monospace;line-height:1.4;margin-top:2px}
@@ -557,11 +569,13 @@ body:not(.poster) .mcard{background:var(--panel);color:#e6ecff;border:1.5px soli
 
 <canvas id="ghost"></canvas>
 
-<script src="js/logic.js?v=2.0"></script>
-<script src="js/audio.js?v=2.0"></script>
+<script src="js/logic.js?v=2.1"></script>
+<script src="js/audio.js?v=2.1"></script>
 <script src="js/sprites.js?v=2.0"></script>
-<script src="js/art.js?v=2.0"></script>
-<script src="js/station.js?v=2.0"></script>
-<script src="js/ui.js?v=2.0"></script>
+<script src="js/art.js?v=2.1"></script>
+<script src="js/station.js?v=2.1"></script>
+<script src="js/shade.js?v=2.1"></script>
+<script src="js/bots.js?v=2.1"></script>
+<script src="js/ui.js?v=2.1"></script>
 </body>
 </html>
