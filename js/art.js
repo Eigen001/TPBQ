@@ -244,7 +244,7 @@ function drawSolar(cv, sys, t, sel) {
     if (i === sel) { x.strokeStyle = "#f2b33d"; x.lineWidth = 3; x.beginPath(); x.arc(p.x, p.y, R + 6, 0, 7); x.stroke(); }
     var img = p.pic;
     if (p.flat && p.grid && CONFIG.planetShade && CONFIG.planetShade !== "off") { // v2.1: the lit side turns to face the sun as it orbits
-      var dx = cx - p.x, dy = cy - p.y, b = ((Math.round(Math.atan2(dy, dx) / (Math.PI / 8)) % 16) + 16) % 16, ang = b * Math.PI / 8;
+      var LS = CONFIG.solarLightSteps || 32, dx = cx - p.x, dy = cy - p.y, b = ((Math.round(Math.atan2(dy, dx) / (2 * Math.PI / LS)) % LS) + LS) % LS, ang = b * 2 * Math.PI / LS; // v2.1.1: 32 light directions (was 16) so the shine turns smoothly
       img = p.lit[b] || (p.lit[b] = Shade.lit(p.flat, p.grid, CONFIG.planetShade, Math.cos(ang), Math.sin(ang)));
     }
     if (img) x.drawImage(img, p.x - R, p.y - R, R * 2, R * 2);

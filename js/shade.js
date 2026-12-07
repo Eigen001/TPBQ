@@ -63,11 +63,13 @@ var Shade = (function () {
     return out;
   }
   // a canvas the size of the planet (G x S) holding the shading, ready to lay over the paint
-  // "AB" (George's pick, v2.1): while you paint it's mostly B's cushion edges with only a faint hint of A's sphere and shine;
+  // "AB" (George's pick, v2.1): while you paint it's mostly B's cushion edges with a faint hint of A's shadow side (no shine or glare);
   // on the review screen and in the orbit it's A's full sunlit sphere with half-strength cushion edges.
   function combo(g, stage, lx, ly) {
     var a = values(g, "A", lx, ly), b = values(g, "B", lx, ly), n = a.length, out = new Float32Array(n), wa = stage === "review" ? 1 : 0.35, wb = stage === "review" ? 0.5 : 1;
-    for (var i = 0; i < n; i++) out[i] = Math.max(-0.62, Math.min(0.62, wa * a[i] + wb * b[i]));
+    // v2.1.1: while painting, only A's shadow side is used (the 3D roundness), not its lit band or shine spot, so there's no glare
+    // on the planet. The glare only shows on the review screen and in the orbit, where it faces the sun.
+    for (var i = 0; i < n; i++) { var av = stage === "review" ? a[i] : Math.min(0, a[i]); out[i] = Math.max(-0.62, Math.min(0.62, wa * av + wb * b[i])); }
     return out;
   }
   function layer(g, S, mode, lx, ly, stage) {

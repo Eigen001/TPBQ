@@ -57,6 +57,7 @@ var CONFIG_DEFAULTS = {
   signingMC: 10, bulkRerollOff: 2, bossBonusStars: 2,
   // ----- v2.0: company levels (notoriety = every Run Star ever earned) -----
   levelBase: 150, levelStep: 50, maxLevel: 11,
+  solarLightSteps: 32,              // v2.1.1: how many cached light directions each orbiting planet has (was 16)
   cfgVer: 21,                       // bumped when a saved setting has to be replaced by a new default (see loadSavedConfig)
   pickyChance: 0.5, moonChance: 0.5, twoMoonChance: 0.3, moonSizeRange: [15, 40], moonBrushPct: 33, moonBonusPct: 50,
   priceRainbow: 20, rainbowSec: 5,
@@ -1120,7 +1121,7 @@ loadSavedConfig(CONFIG);
 /* ----- run seed codes (v1.8). A code is a paste-able snapshot of a story run at the store or the run map: the whole run,
    the shelf, the seed of the next level, plus the gameplay tweak settings and HQ unlocks of the person who made it. ----- */
 var SEED_PREFIX = "TPBQ1";
-var SEED_CFG_SKIP = ["cfgVer", "paletteLayout", "musicStyle", "musicVolume", "sfxVolume", "haptics", "hapticPaintMs", "canvasDiameterPct"]; // personal, not gameplay
+var SEED_CFG_SKIP = ["cfgVer", "solarLightSteps", "paletteLayout", "musicStyle", "musicVolume", "sfxVolume", "haptics", "hapticPaintMs", "canvasDiameterPct"]; // personal, not gameplay
 function seedKeyOk(k) { return SEED_CFG_SKIP.indexOf(k) < 0 && k.indexOf("arcade") !== 0; }
 function seedCfgDiff(cfg) { var d = {}; Object.keys(CONFIG_DEFAULTS).forEach(function (k) { if (seedKeyOk(k) && JSON.stringify(cfg[k]) !== JSON.stringify(CONFIG_DEFAULTS[k])) d[k] = cfg[k]; }); return d; }
 function seedApplyCfg(cfg, diff) { // gameplay keys become defaults + diff; the loader's own art/music/haptic choices stay
