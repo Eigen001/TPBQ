@@ -1,5 +1,5 @@
 "use strict";
-var VERSION = "v2.0 build 2026-12-03 (company levels, HQ station, picky customers, moons)";
+var VERSION = "v2.1 build 2026-12-06 (planet shading, new shape sets, bot intros, stackable store items)";
 
 /* ================= PURE LOGIC (no DOM) - tested by logic.test.mjs ================= */
 // THE one tunable object. Everything here is live-editable in the settings panel.
@@ -9,7 +9,6 @@ var CONFIG_DEFAULTS = {
   GRID: 75,                         // squares across a full-size planet
   minTargetPct: 6,
   maxTargetPct: 73,
-  artStyle: "poster",               // poster | classic
   paletteLayout: "b",               // a = card grid | b = tray + tools column | c = label chips (all 2 rows x 4)
   musicStyle: "chip",               // chip | wave | funk
   brushRadiusPct: 22,               // brush radius as % of the MAX planet radius
@@ -58,6 +57,7 @@ var CONFIG_DEFAULTS = {
   signingMC: 10, bulkRerollOff: 2, bossBonusStars: 2,
   // ----- v2.0: company levels (notoriety = every Run Star ever earned) -----
   levelBase: 150, levelStep: 50, maxLevel: 11,
+  cfgVer: 21,                       // bumped when a saved setting has to be replaced by a new default (see loadSavedConfig)
   pickyChance: 0.5, moonChance: 0.5, twoMoonChance: 0.3, moonSizeRange: [15, 40], moonBrushPct: 33, moonBonusPct: 50,
   priceRainbow: 20, rainbowSec: 5,
   pulseAmpPct: 5, pulseSec: 1.5, slipperySpeed: 0.33, orbitDegPerSec: 40,
@@ -1108,8 +1108,11 @@ function loadSavedConfig(target) { // fill target (a CONFIG-shaped object) from 
   var s = loadJSON(CFG_KEY), old = false;
   if (!s) { s = loadJSON("tpbq_cfg_main2"); old = true; } // v1.2 settings: keep them, except the numbers whose defaults changed in v1.3
   var changed = ["roundSeconds", "rushSeconds", "quotasG1", "quotasG2", "quotasG3", "quotasG4"];
+  var changed21 = ["maxLevel", "galaxyTerrains"]; // v2.1 changed these defaults (11 company levels, 3/3/4/5 terrains); settings saved by v2.0 would otherwise keep the old ones
+  var stale = !!s && s.cfgVer !== CONFIG_DEFAULTS.cfgVer;
   if (s && typeof s === "object") Object.keys(CONFIG_DEFAULTS).forEach(function (k) {
     if (old && changed.indexOf(k) >= 0) return;
+    if (stale && changed21.indexOf(k) >= 0) return;
     if (k in s && sameShape(CONFIG_DEFAULTS[k], s[k])) target[k] = s[k];
   });
 }
@@ -1117,7 +1120,7 @@ loadSavedConfig(CONFIG);
 /* ----- run seed codes (v1.8). A code is a paste-able snapshot of a story run at the store or the run map: the whole run,
    the shelf, the seed of the next level, plus the gameplay tweak settings and HQ unlocks of the person who made it. ----- */
 var SEED_PREFIX = "TPBQ1";
-var SEED_CFG_SKIP = ["artStyle", "paletteLayout", "musicStyle", "musicVolume", "sfxVolume", "haptics", "hapticPaintMs", "canvasDiameterPct"]; // personal, not gameplay
+var SEED_CFG_SKIP = ["cfgVer", "paletteLayout", "musicStyle", "musicVolume", "sfxVolume", "haptics", "hapticPaintMs", "canvasDiameterPct"]; // personal, not gameplay
 function seedKeyOk(k) { return SEED_CFG_SKIP.indexOf(k) < 0 && k.indexOf("arcade") !== 0; }
 function seedCfgDiff(cfg) { var d = {}; Object.keys(CONFIG_DEFAULTS).forEach(function (k) { if (seedKeyOk(k) && JSON.stringify(cfg[k]) !== JSON.stringify(CONFIG_DEFAULTS[k])) d[k] = cfg[k]; }); return d; }
 function seedApplyCfg(cfg, diff) { // gameplay keys become defaults + diff; the loader's own art/music/haptic choices stay
@@ -1164,7 +1167,6 @@ function seedUnpack(text) { // -> { ok, data } or { ok:false, err }
 function sanitizeConfig() {
   CONFIG.GRID = Math.max(8, Math.min(200, CONFIG.GRID | 0));
   if (MUSIC_STYLES.indexOf(CONFIG.musicStyle) < 0) CONFIG.musicStyle = "chip";
-  if (CONFIG.artStyle !== "classic") CONFIG.artStyle = "poster";
   if (["a", "b", "c"].indexOf(CONFIG.paletteLayout) < 0) CONFIG.paletteLayout = "b";
   if ([0, 3, 4, 5].indexOf(CONFIG.arcadeCount) < 0) CONFIG.arcadeCount = 3;
   CONFIG.brushRadiusPct = Math.max(1, Math.min(200, CONFIG.brushRadiusPct));

@@ -1,7 +1,6 @@
 "use strict";
 /* ================= UI: screens, input, game loop, settings ================= */
-var BUILD = "2.0"; // must match <meta name="tpbq-build"> in index.html
-document.body.classList.toggle("poster", POSTER()); // art style first, so nothing below can leave the game in the wrong look
+var BUILD = "2.1"; // must match <meta name="tpbq-build"> in index.html
 function bind(id, fn) { var el = $(id); if (el) el.onclick = fn; } // a missing button (old index.html) must never stop the game loading
 function loadMeta() {
   var d = newMeta(), m = loadJSON("tpbq_meta");
@@ -90,14 +89,14 @@ function planetScale() { // v2.0: shrink the planet a little when its moons need
   return Math.min(1, (L.vw - 24) / (full * (1 + (n === 1 ? mx : mx * 0.6)) + 18));
 }
 function drawBaseOver(b, o, g, S) { // empty squares, grid lines and the outline for a planet or a moon
-  var G = g.G, i, x, y, xg, yg, lw = Math.max(2, Math.round(S * 0.16)), pst = POSTER(), oc = outlineCol(), dotted = oc === "dotted";
-  if (pst) lw = Math.max(lw, Math.round(2.5 * L.dpr));
-  b.fillStyle = pst ? "#0f272c" : "#0a1030"; o.fillStyle = pst ? "rgba(244,230,200,.10)" : "rgba(255,255,255,.11)";
+  var G = g.G, i, x, y, xg, yg, lw = Math.max(2, Math.round(S * 0.16)), oc = outlineCol(), dotted = oc === "dotted";
+  lw = Math.max(lw, Math.round(2.5 * L.dpr));
+  b.fillStyle = "#0f272c"; o.fillStyle = "rgba(244,230,200,.10)";
   for (i = 0; i < G * G; i++) if (g.inside[i]) {
     x = (i % G) * S; y = ((i / G) | 0) * S; b.fillRect(x, y, S, S);
     if (S >= 4) { o.fillRect(x, y, S, 1); o.fillRect(x, y, 1, S); }
   }
-  o.fillStyle = pst ? (dotted ? "#f4e6c8" : oc) : "rgba(160,235,255,.95)";
+  o.fillStyle = dotted ? "#f4e6c8" : oc;
   for (i = 0; i < G * G; i++) if (g.inside[i]) {
     xg = i % G; yg = (i / G) | 0; x = xg * S; y = yg * S;
     if (dotted && (xg + yg) % 3 === 0) continue;
@@ -217,7 +216,7 @@ function snapshot(grid) { // the finished planet for the review screen, shaded a
 }
 function drawFog(now) { // boss "fog": the planet is hidden except near where the finger has just been
   var f = $("fog"), x = f.getContext("2d"), N = LY.N, S = LY.S, fade = CONFIG.fogFadeSec, R = brushRad(round) * CONFIG.fogRadiusMul * S, k;
-  x.globalCompositeOperation = "source-over"; x.fillStyle = POSTER() ? "#24525b" : "#1a2150"; x.fillRect(0, 0, N, N);
+  x.globalCompositeOperation = "source-over"; x.fillStyle = "#24525b"; x.fillRect(0, 0, N, N);
   x.globalCompositeOperation = "destination-out";
   fogPts = fogPts.filter(function (p) { return now - p.t < fade * 1000; });
   for (k = 0; k < fogPts.length; k++) {
@@ -237,8 +236,8 @@ function layout() {
   if (inGame) { var avail = $("mid").clientHeight - 30; if (avail > 60 && D > avail) { D = avail; shrunk = true; } }
   if (inGame && spec && (spec.dialSize || spec.dialShape)) { var side = 8 + (spec.dialSize ? 36 : 0) + (spec.dialShape ? 36 : 0); if (D > vw - 2 * side) { D = vw - 2 * side; shrunk = true; } }
   var pal = CONFIG.paletteLayout, tw = Math.max(48, Math.min(96, Math.floor((vw - 16 - 54 - 12 - 3 * 8 - (pal === "b" ? 10 : 0)) / 4))), th = pal === "a" ? 34 : 46;
-  var changed = !L || L.vw !== vw || L.vh !== vh || L.dpr !== dpr || L.art !== CONFIG.artStyle;
-  L = { dpr: dpr, vw: vw, vh: vh, D: D, Dp: Math.round(D * dpr), cw: 0, ch: 0, cwPx: D * 0.36, chPx: D * 0.54, hw: tw, hh: th, shrunk: shrunk, art: CONFIG.artStyle };
+  var changed = !L || L.vw !== vw || L.vh !== vh || L.dpr !== dpr || !L.bgOk;
+  L = { dpr: dpr, vw: vw, vh: vh, D: D, Dp: Math.round(D * dpr), cw: 0, ch: 0, cwPx: D * 0.36, chPx: D * 0.54, hw: tw, hh: th, shrunk: shrunk, bgOk: true };
   if (changed) drawSpace();
   buildTextures();
   if (round && inGame) {
@@ -842,13 +841,13 @@ function wellArt(el, a, b, out) { // little "A + B -> well" picture
   var x = c.getContext("2d"); x.scale(d, d);
   function card(id, cx) { x.save(); x.translate(cx, 46); drawCard(x, id, 34, 50, 1, true); x.restore(); }
   card(a, 28); if (b !== null) card(b, 84);
-  x.fillStyle = POSTER() ? "#17383f" : "#e6ecff"; x.font = "900 24px sans-serif"; x.textAlign = "center"; x.fillText(b === null ? "" : "+", 56, 54); x.fillText("→", b === null ? 84 : 132, 54);
+  x.fillStyle = "#17383f"; x.font = "900 24px sans-serif"; x.textAlign = "center"; x.fillText(b === null ? "" : "+", 56, 54); x.fillText("→", b === null ? 84 : 132, 54);
   x.save(); x.translate(190, 46); drawWell(x, out, 40, 60); x.restore();
   el.appendChild(c);
 }
 function recipeCard(el, b, a, out) { // v2.1: input card -> bot badge -> result card, names underneath
   var d = L.dpr, w = 132, h = 96, c = document.createElement("canvas"); c.width = w * d; c.height = h * d; c.style.width = w + "px"; c.style.height = h + "px";
-  var x = c.getContext("2d"), ink = POSTER() ? "#17383f" : "#e6ecff"; x.scale(d, d);
+  var x = c.getContext("2d"), ink = "#17383f"; x.scale(d, d);
   function card(id, cx) { x.save(); x.translate(cx, 34); drawCard(x, id, 34, 50, 1, true); x.restore(); x.fillStyle = ink; x.font = "900 10px -apple-system,'Arial Black',sans-serif"; x.textAlign = "center"; x.fillText(TERRAINS[id].name, cx, 80); }
   card(a, 24); card(out, 108);
   x.fillStyle = ink; x.fillRect(46, 33, 36, 3); x.beginPath(); x.moveTo(86, 34.5); x.lineTo(78, 28); x.lineTo(78, 41); x.fill();
@@ -1200,7 +1199,7 @@ function swatchMenu(id, fresh) { // a pop-up of colour swatches for a gift shop 
       b.onclick = function () {
         cur = +b.getAttribute("data-k"); AudioSys.sfx("tap");
         if (id === "plat") META.cos.plat = PLAT_COLS[cur]; else if (id === "metal") META.cos.metal = METAL_COLS[cur]; else META.cos[key] = cur;
-        if (id === "backdrop") { L.art = null; layout(); }
+        if (id === "backdrop") { L.bgOk = false; layout(); }
         saveMeta(); render();
       };
     });
@@ -1334,10 +1333,10 @@ function tutorial() {
 }
 
 /* ----- start screen / settings ----- */
-var STYLE_NAMES = { chip: "CHIPTUNE", wave: "SYNTHWAVE", funk: "70s FUNK", poster: "INKED POSTER", classic: "CLASSIC NEON", a: "A CARDS", b: "B TRAY", c: "C CHIPS" };
+var STYLE_NAMES = { chip: "CHIPTUNE", wave: "SYNTHWAVE", funk: "70s FUNK", a: "A CARDS", b: "B TRAY", c: "C CHIPS" };
 var SETTINGS = [
   ["#", "LOOK AND SOUND"],
-  ["artStyle", "Art style", ["poster", "classic"]], ["paletteLayout", "Palette layout", ["a", "b", "c"]], ["musicStyle", "Music style", MUSIC_STYLES], ["musicVolume", "Music volume 0-100"], ["sfxVolume", "SFX volume 0-100"],
+  ["paletteLayout", "Palette layout", ["a", "b", "c"]], ["musicStyle", "Music style", MUSIC_STYLES], ["musicVolume", "Music volume 0-100"], ["sfxVolume", "SFX volume 0-100"],
   ["haptics", "Haptics (iPhone needs iOS 18+ and System Haptics on)"], ["hapticPaintMs", "  ms between paint ticks (lower = buzzier)"],
   ["#", "ROUND"],
   ["roundSeconds", "Round seconds"], ["GRID", "Planet grid: squares across", [25, 50, 75, 100]], ["GRID", "Planet grid: custom (8-200)"],
@@ -1396,7 +1395,7 @@ function refreshStart() {
 }
 function cfgChanged(k) {
   sanitizeConfig(); saveJSON(CFG_KEY, CONFIG);
-  if (k === "musicStyle") AudioSys.restyle(); if (k === "artStyle") applyArt(); AudioSys.applyVolumes();
+  if (k === "musicStyle") AudioSys.restyle(); AudioSys.applyVolumes();
 }
 function buildSettings() {
   var box = $("setRows"); box.innerHTML = "";
@@ -1462,9 +1461,8 @@ function buildDev() { // owner testing tools
     b.onclick = function () { need(); var m = b.getAttribute("data-f"); RUN.force = RUN.force === m ? null : m; saveRun(); AudioSys.sfx("tap"); buildDev(); };
   });
 }
-function applyArt() { // switch between the two art styles
-  document.body.classList.toggle("poster", POSTER());
-  texKey = ""; builtKey = ""; LY = null; if (L) L.art = null;
+function relayoutAll() { // after settings are reset: rebuild textures, palette and backdrop
+  texKey = ""; builtKey = ""; LY = null; if (L) L.bgOk = false;
   layout();
 }
 function show(id) {
@@ -1472,7 +1470,7 @@ function show(id) {
 }
 function fitOrder() {
   var el = $("orderText"), b = $("bubble"), W = b.clientWidth - 22, H = b.clientHeight - 14, n = round.queue[0].slots.length;
-  var size = Math.min(68, Math.floor(H / n / (POSTER() ? 1.18 : 1.02)));
+  var size = Math.min(68, Math.floor(H / n / 1.18));
   el.style.fontSize = size + "px";
   while (size > 12 && (el.scrollWidth > W || el.offsetHeight > H)) { size--; el.style.fontSize = size + "px"; }
 }
@@ -1561,7 +1559,7 @@ bind("setClose", function () {
   AudioSys.sfx("tap"); refreshStart(); show(settingsFrom); layout();
 });
 bind("hapTest", function () { Haptic.tap(); setTimeout(function () { Haptic.confirm(); }, 400); });
-bind("setReset", function () { CONFIG = clone(CONFIG_DEFAULTS); saveJSON(CFG_KEY, CONFIG); AudioSys.applyVolumes(); AudioSys.restyle(); applyArt(); buildSettings(); AudioSys.sfx("bonk"); });
+bind("setReset", function () { CONFIG = clone(CONFIG_DEFAULTS); saveJSON(CFG_KEY, CONFIG); AudioSys.applyVolumes(); AudioSys.restyle(); relayoutAll(); buildSettings(); AudioSys.sfx("bonk"); });
 
 /* ----- global guards ----- */
 document.addEventListener("contextmenu", function (e) { e.preventDefault(); });
@@ -1572,7 +1570,6 @@ document.addEventListener("dblclick", function (e) { e.preventDefault(); });
 window.addEventListener("resize", layout);
 window.addEventListener("orientationchange", function () { setTimeout(layout, 250); });
 
-document.body.classList.toggle("poster", POSTER());
-$("counter").style.setProperty("--plat", "url(" + SPRITES.platform + ")"); // v1.9 clock platform (used by the poster style)
+$("counter").style.setProperty("--plat", "url(" + SPRITES.platform + ")"); // v1.9 clock platform 
 refreshStart(); layout();
 requestAnimationFrame(function (t) { lastT = t; requestAnimationFrame(frame); });

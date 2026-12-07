@@ -1,7 +1,6 @@
 "use strict";
 /* ================= ART: everything is painted procedurally on canvas (no image files) ================= */
 function $(id) { return document.getElementById(id); }
-var INK = "#05060f";
 var TCOL = ["#b48cff", "#2fbf5a", "#f0b22a", "#3f7dff", "#19c3d6", "#cdf5a8", "#ff5a3c"]; // order-text colours per terrain
 var TEX = [], texKey = "", chipURL = {}, L = null;
 var paintC = document.createElement("canvas"), pendingLayout = false;
@@ -13,7 +12,6 @@ function rr(c, x, y, w, h, r) {
   c.lineTo(x + w, y + h - r); c.quadraticCurveTo(x + w, y + h, x + w - r, y + h); c.lineTo(x + r, y + h);
   c.quadraticCurveTo(x, y + h, x, y + h - r); c.lineTo(x, y + r); c.quadraticCurveTo(x, y, x + r, y); c.closePath();
 }
-function fillGrad(x, S, a, b) { var g = x.createLinearGradient(0, 0, S, S); g.addColorStop(0, a); g.addColorStop(1, b); x.fillStyle = g; x.fillRect(0, 0, S, S); }
 function sparkle(x, X, Y, r, col) {
   x.fillStyle = col; x.beginPath();
   x.moveTo(X, Y - r); x.quadraticCurveTo(X, Y, X + r, Y); x.quadraticCurveTo(X, Y, X, Y + r); x.quadraticCurveTo(X, Y, X - r, Y); x.quadraticCurveTo(X, Y, X, Y - r); x.fill();
@@ -21,89 +19,13 @@ function sparkle(x, X, Y, r, col) {
 
 /* ----- terrain paintings (S x S css px, seeded) ----- */
 var PAINT = [];
-PAINT[0] = function (x, S, r) { // the void (eraser)
-  var cx = L.cwPx / 2, cy = L.chPx / 2, g = x.createRadialGradient(cx, cy, 2, cx, cy, S * 0.7), k, a;
-  g.addColorStop(0, "#000"); g.addColorStop(0.3, "#2c0f66"); g.addColorStop(1, "#0a0420"); x.fillStyle = g; x.fillRect(0, 0, S, S);
-  x.lineCap = "round";
-  for (k = 0; k < 3; k++) {
-    x.beginPath();
-    for (a = 0; a < Math.PI * 5; a += 0.15) { var rad = 3 + a * 6, px = cx + Math.cos(a + k * 2.1) * rad, py = cy + Math.sin(a + k * 2.1) * rad; if (a === 0) x.moveTo(px, py); else x.lineTo(px, py); }
-    x.strokeStyle = "rgba(205,150,255," + (0.6 - k * 0.14) + ")"; x.lineWidth = 2.6 - k * 0.6; x.stroke();
-  }
-  for (k = 0; k < 50; k++) sparkle(x, r() * S, r() * S, 1 + r() * 2.2, "rgba(255,255,255," + (0.4 + r() * 0.6) + ")");
-};
-PAINT[1] = function (x, S, r) { // forest: plump shaded canopies
-  fillGrad(x, S, "#1f7a3c", "#083f20");
-  var pts = [], row = 0, gy, gx;
-  for (gy = -4; gy < S + 12; gy += 13, row++) for (gx = -8; gx < S + 12; gx += 16) pts.push([gx + (row % 2) * 8 + r() * 6 - 3, gy + r() * 5 - 2.5, 7.5 + r() * 3.5]);
-  pts.forEach(function (p) {
-    var X = p[0], Y = p[1], R = p[2];
-    x.fillStyle = "rgba(2,36,18,.5)"; x.beginPath(); x.ellipse(X + 3, Y + 4, R, R * 0.85, 0, 0, 7); x.fill();
-    var cg = x.createRadialGradient(X - R * 0.35, Y - R * 0.4, R * 0.1, X, Y, R);
-    cg.addColorStop(0, "#a5e072"); cg.addColorStop(0.4, "#2f9a4c"); cg.addColorStop(1, "#0a4c28");
-    x.fillStyle = cg; x.beginPath(); x.arc(X, Y, R, 0, 7); x.fill();
-    x.strokeStyle = "rgba(5,46,24,.75)"; x.lineWidth = 0.9; x.stroke();
-  });
-};
-PAINT[2] = function (x, S, r) { // desert: lit dune crests with soft shadow
-  fillGrad(x, S, "#f2c56f", "#c98232");
-  for (var y = -6, row = 0; y < S + 12; y += 15, row++) {
-    var ph = r() * 6.3, amp = 3 + r() * 3, pass, X;
-    for (pass = 0; pass < 2; pass++) {
-      x.beginPath();
-      for (X = -4; X <= S + 4; X += 4) { var Y = y + Math.sin(X / 17 + ph) * amp + Math.sin(X / 7 + ph * 2) * 1.2 + (pass ? 0 : 4); if (X === -4) x.moveTo(X, Y); else x.lineTo(X, Y); }
-      x.strokeStyle = pass ? "rgba(255,246,200,.95)" : "rgba(150,78,20,.34)"; x.lineWidth = pass ? 2 : 6; x.lineCap = "round"; x.stroke();
-    }
-  }
-  for (var k = 0; k < S * S / 260; k++) { x.fillStyle = "rgba(140,80,24,.55)"; x.beginPath(); x.arc(r() * S, r() * S, 0.8 + r() * 0.8, 0, 7); x.fill(); }
-};
-function waves(x, S, r, stepY, len, colA, colB, lw) {
-  x.lineCap = "round";
-  for (var y = 2, row = 0; y < S + stepY; y += stepY, row++) for (var X = -len + (row % 2) * len * 0.55 + r() * 4; X < S + len; X += len * 1.15) {
-    var Y = y + r() * 3 - 1.5;
-    x.beginPath(); x.moveTo(X, Y); x.quadraticCurveTo(X + len * 0.25, Y - len * 0.32, X + len * 0.5, Y); x.quadraticCurveTo(X + len * 0.75, Y + len * 0.26, X + len, Y);
-    x.strokeStyle = colA; x.lineWidth = lw; x.stroke();
-    if (r() < 0.6) { x.beginPath(); x.moveTo(X + len * 0.08, Y - 1.5); x.quadraticCurveTo(X + len * 0.25, Y - len * 0.36 - 1, X + len * 0.44, Y - 1.5); x.strokeStyle = colB; x.lineWidth = lw * 0.6; x.stroke(); }
-  }
-}
-PAINT[3] = function (x, S, r) { // sea: deep, rolling
-  fillGrad(x, S, "#2a63e0", "#0a2580");
-  for (var k = 0; k < 9; k++) { var X = r() * S, Y = r() * S, R = 20 + r() * 30, g = x.createRadialGradient(X, Y, 0, X, Y, R); g.addColorStop(0, "rgba(4,14,70,.45)"); g.addColorStop(1, "rgba(4,14,70,0)"); x.fillStyle = g; x.fillRect(X - R, Y - R, R * 2, R * 2); }
-  waves(x, S, r, 11, 19, "rgba(120,180,255,.9)", "rgba(255,255,255,.85)", 2.4);
-};
-PAINT[4] = function (x, S, r) { // lake: bright shallows, ripples, glints
-  fillGrad(x, S, "#7fe9e6", "#1596b8");
-  for (var k = 0; k < S * S / 1500; k++) {
-    var X = r() * S, Y = r() * S, n = 2 + (r() * 2 | 0);
-    for (var j = 1; j <= n; j++) { x.beginPath(); x.ellipse(X, Y, j * 6, j * 2.6, 0, 0, 7); x.strokeStyle = "rgba(255,255,255," + (0.75 - j * 0.16) + ")"; x.lineWidth = 1.6; x.stroke(); }
-  }
-  for (k = 0; k < S * S / 3200; k++) sparkle(x, r() * S, r() * S, 2.5 + r() * 2.5, "rgba(255,255,255,.95)");
-};
-PAINT[5] = function (x, S, r) { // plains: pale, open meadow with soft bands and sparse grass
-  fillGrad(x, S, "#e6f8c8", "#bfe6a0");
-  var y, X, k;
-  for (y = 0; y < S + 20; y += 22) { var ph = r() * 6; x.beginPath(); for (X = -4; X <= S + 4; X += 6) { var Y = y + Math.sin(X / 26 + ph) * 6; if (X === -4) x.moveTo(X, Y); else x.lineTo(X, Y); } x.strokeStyle = "rgba(255,255,255,.5)"; x.lineWidth = 9; x.lineCap = "round"; x.stroke(); }
-  x.lineWidth = 1.3; x.strokeStyle = "rgba(96,160,84,.8)";
-  for (k = 0; k < S * S / 260; k++) { X = r() * S; y = r() * S; x.beginPath(); x.moveTo(X - 2.5, y - 3); x.lineTo(X, y + 1.5); x.lineTo(X, y - 4.5); x.moveTo(X, y + 1.5); x.lineTo(X + 2.5, y - 3); x.stroke(); }
-};
-PAINT[6] = function (x, S, r) { // hills: red rock, sharp faceted ridges (lit left face, shadowed right face)
-  fillGrad(x, S, "#b8452c", "#741f14");
-  for (var y = 6, row = 0; y < S + 22; y += 13, row++) for (var X = -16 + (row % 2) * 11; X < S + 16; X += 22) {
-    var cx = X + r() * 5 - 2.5, by = y + r() * 3, w = 21 + r() * 5, h = 13 + r() * 5, px = cx + (r() * 4 - 2);
-    x.beginPath(); x.moveTo(cx - w / 2, by); x.lineTo(px, by - h); x.lineTo(px + 1.5, by); x.closePath(); x.fillStyle = "#f29a70"; x.fill();
-    x.beginPath(); x.moveTo(px, by - h); x.lineTo(cx + w / 2, by); x.lineTo(px + 1.5, by); x.closePath(); x.fillStyle = "#4e120c"; x.fill();
-    x.beginPath(); x.moveTo(cx - w / 2, by); x.lineTo(px, by - h); x.lineTo(cx + w / 2, by); x.strokeStyle = "rgba(40,8,6,.85)"; x.lineWidth = 1.1; x.lineJoin = "round"; x.stroke();
-    x.beginPath(); x.moveTo(px - 2.5, by - h * 0.62); x.lineTo(px, by - h); x.lineTo(px + 2, by - h * 0.66); x.closePath(); x.fillStyle = "rgba(255,236,220,.85)"; x.fill();
-  }
-};
-function buildTextures() { // textures are (re)built lazily by getTex() whenever the screen, grid or art style changes
-  var S = Math.ceil(Math.max(L.D, L.chPx, L.cwPx)) + 4 + Math.ceil(CONFIG.GRID / L.dpr), key = S + ":" + L.dpr + ":" + Math.round(L.cwPx) + ":" + Math.round(L.chPx) + ":" + CONFIG.artStyle;
+function buildTextures() { // textures are (re)built lazily by getTex() whenever the screen or grid changes
+  var S = Math.ceil(Math.max(L.D, L.chPx, L.cwPx)) + 4 + Math.ceil(CONFIG.GRID / L.dpr), key = S + ":" + L.dpr + ":" + Math.round(L.cwPx) + ":" + Math.round(L.chPx);
   if (key === texKey) return;
   texKey = key; chipURL = {}; TEX = []; texS = S;
 }
 
-/* ================= ART STYLE 2: "INKED POSTER" (flat brochure colour + hand-inked map symbols) ================= */
-function POSTER() { return CONFIG.artStyle === "poster"; }
+/* ================= ART: "INKED POSTER" (flat brochure colour + hand-inked map symbols) ================= */
 var PCOL = ["#0f272c", "#3a9654", "#f2b33d", "#2e6ebe", "#46beba", "#cede96", "#d65430"], PINK = "#14262b";
 function inkSym(x, id, r) { // one map symbol, drawn around the origin in a 77-unit cell
   var k, an, dx, dy; x.beginPath();
@@ -140,13 +62,13 @@ function star4(x, X, Y, q) { x.beginPath(); x.moveTo(X, Y - q * 2); x.lineTo(X +
 var BACKDROPS = ["#17383f", "#141c3a", "#2a1f3d", "#10302a", "#2b2a33"]; // v2.0 gift shop: deep teal (default), ink navy, plum, midnight green, graphite
 var OUTLINES = ["#f4e6c8", "#f2b33d", "dotted", "#14262b", "#e2622b"];    // planet edge: cream (default), gold, dotted cream, inked, orange
 function backdropCol() { var i = typeof META !== "undefined" && META.cos && META.hq.backdrop ? META.cos.bg | 0 : 0; return BACKDROPS[i] || BACKDROPS[0]; }
-function drawSpacePoster() {
+function drawSpace() {
   var c = $("bg"), w = L.vw, h = L.vh, d = L.dpr, x = c.getContext("2d"), r = makeRng(42), k;
   c.width = Math.round(w * d); c.height = Math.round(h * d); c.style.width = w + "px"; c.style.height = h + "px"; x.scale(d, d);
   x.fillStyle = backdropCol(); x.fillRect(0, 0, w, h);
   x.fillStyle = "#f4e6c8"; for (k = 0; k < 60; k++) star4(x, r() * w, r() * h, 0.9 + r() * 2.2);
 }
-function drawCardPoster(c, id, w, h, poolAlpha, shadow) {
+function drawCard(c, id, w, h, poolAlpha, shadow) {
   var x = -w / 2, y = -h / 2, d = L.dpr, rad = Math.min(w, h) * 0.26, f = Math.max(3, w * 0.07);
   if (shadow) { c.fillStyle = "rgba(0,0,0,.45)"; rr(c, x + 3.5, y + 3.5, w, h, rad); c.fill(); }
   c.fillStyle = "#f4e6c8"; rr(c, x, y, w, h, rad); c.fill();
@@ -157,78 +79,9 @@ function drawCardPoster(c, id, w, h, poolAlpha, shadow) {
   c.restore();
   if (id === 0) { var q = Math.min(w, h) * 0.2; c.strokeStyle = "#f4e6c8"; c.lineWidth = Math.max(2.5, w * 0.08); c.lineCap = "round"; c.beginPath(); c.moveTo(-q, -q); c.lineTo(q, q); c.moveTo(q, -q); c.lineTo(-q, q); c.stroke(); }
 }
-function alienSVGPoster(o) {
-  var k = o.look, head = PCOL[o.tint], shirt = ["#e2622b", "#f2b33d", "#3aa7a3"][k.antenna], ink = PINK, cream = "#f4e6c8";
-  var s = '<svg viewBox="0 -4 58 84"><path d="M5 80 Q7 57 29 57 Q51 57 53 80 Z" fill="' + shirt + '" stroke="' + ink + '" stroke-width="2"/>';
-  s += '<path d="M23 58 L29 66 L35 58" fill="none" stroke="' + cream + '" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>';
-  var st = k.antenna === 0 ? [[29, 4]] : k.antenna === 1 ? [[20, 5], [38, 5]] : [[16, 9], [29, 3], [42, 9]];
-  st.forEach(function (a) { s += '<path d="M' + (29 + (a[0] - 29) * 0.5) + ' 16 L' + a[0] + " " + a[1] + '" stroke="' + ink + '" stroke-width="2" fill="none"/><circle cx="' + a[0] + '" cy="' + a[1] + '" r="3" fill="#f2b33d" stroke="' + ink + '" stroke-width="1.5"/>'; });
-  var hf = ' fill="' + head + '" stroke="' + ink + '" stroke-width="2.2" stroke-linejoin="round"/>';
-  if (k.head === 0) s += '<ellipse cx="29" cy="32" rx="14" ry="19"' + hf;
-  else if (k.head === 1) s += '<path d="M14 18 Q14 13 19 13 L39 13 Q44 13 44 18 L42 42 Q29 54 16 42 Z"' + hf;
-  else s += '<path d="M9 34 Q9 12 29 12 Q49 12 49 34 Q42 50 29 50 Q16 50 9 34 Z"' + hf;
-  var ex = k.eyes === 1 ? [[29, 29, 7.5]] : k.eyes === 2 ? [[22, 30, 5.5], [36, 30, 5.5]] : [[19, 31, 4], [29, 26, 4], [39, 31, 4]];
-  ex.forEach(function (e) { s += '<ellipse cx="' + e[0] + '" cy="' + e[1] + '" rx="' + e[2] + '" ry="' + (e[2] * 1.15) + '" fill="' + cream + '" stroke="' + ink + '" stroke-width="1.4"/><circle cx="' + (e[0] + 1) + '" cy="' + (e[1] + 1.5) + '" r="' + (e[2] * 0.42) + '" fill="' + ink + '"/>'; });
-  s += '<path d="M24 43 h10" stroke="' + ink + '" stroke-width="2.2" stroke-linecap="round"/>';
-  return s + hatSVG(o) + "</svg>";
-}
 /* ----- deep space backdrop ----- */
-function drawSpace() {
-  if (POSTER()) return drawSpacePoster();
-  var c = $("bg"), w = L.vw, h = L.vh, d = L.dpr, x = c.getContext("2d"), r = makeRng(42), k, g;
-  c.width = Math.round(w * d); c.height = Math.round(h * d); c.style.width = w + "px"; c.style.height = h + "px"; x.scale(d, d);
-  g = x.createLinearGradient(0, 0, w * 0.4, h); g.addColorStop(0, "#03040c"); g.addColorStop(0.5, "#0b0e2e"); g.addColorStop(1, "#040a18"); x.fillStyle = g; x.fillRect(0, 0, w, h);
-  x.globalCompositeOperation = "lighter";
-  var neb = [[0.9, 0.45, 0.5, "255,43,214", 0.11], [0.08, 0.65, 0.55, "41,240,255", 0.1], [0.5, 0.3, 0.45, "90,70,255", 0.14]];
-  neb.forEach(function (n) { var X = n[0] * w, Y = n[1] * h, R = n[2] * w * 1.2; g = x.createRadialGradient(X, Y, 0, X, Y, R); g.addColorStop(0, "rgba(" + n[3] + "," + n[4] + ")"); g.addColorStop(1, "rgba(" + n[3] + ",0)"); x.fillStyle = g; x.fillRect(0, 0, w, h); });
-  x.globalCompositeOperation = "source-over";
-  for (k = 0; k < 170; k++) { x.fillStyle = "rgba(255,255,255," + (0.25 + r() * 0.75) + ")"; x.beginPath(); x.arc(r() * w, r() * h, 0.4 + r() * 1.1, 0, 7); x.fill(); }
-  for (k = 0; k < 14; k++) sparkle(x, r() * w, r() * h, 3 + r() * 5, k % 3 ? "#fff" : "#ffe9a0");
-  function orb(X, Y, R, a, b, c2, ring) {
-    x.save(); x.shadowColor = "rgba(0,0,0,.6)"; x.shadowBlur = 20;
-    if (ring) { x.strokeStyle = "rgba(120,200,255,.35)"; x.lineWidth = R * 0.16; x.beginPath(); x.ellipse(X, Y, R * 1.7, R * 0.42, -0.35, Math.PI, Math.PI * 2); x.stroke(); }
-    g = x.createRadialGradient(X - R * 0.4, Y - R * 0.45, R * 0.1, X, Y, R * 1.05); g.addColorStop(0, a); g.addColorStop(0.55, b); g.addColorStop(1, c2);
-    x.fillStyle = g; x.beginPath(); x.arc(X, Y, R, 0, 7); x.fill(); x.shadowBlur = 0;
-    x.save(); x.clip(); x.globalAlpha = 0.12; x.strokeStyle = "#fff"; x.lineWidth = R * 0.09;
-    for (var j = -2; j <= 2; j++) { x.beginPath(); x.ellipse(X, Y + j * R * 0.33, R * 1.2, R * 0.16, -0.25, 0, 7); x.stroke(); }
-    x.restore();
-    if (ring) { x.strokeStyle = "rgba(140,215,255,.8)"; x.lineWidth = R * 0.1; x.beginPath(); x.ellipse(X, Y, R * 1.7, R * 0.42, -0.35, 0, Math.PI); x.stroke(); x.strokeStyle = "rgba(255,255,255,.7)"; x.lineWidth = 1.2; x.beginPath(); x.ellipse(X, Y, R * 1.86, R * 0.47, -0.35, 0, Math.PI); x.stroke(); }
-    x.restore();
-  }
-  orb(w * 0.02, h * 0.5, w * 0.12, "#b7c2f2", "#474c9c", "#100e30", true);
-  orb(w * 0.95, h * 0.36, w * 0.045, "#a6ecff", "#236f8c", "#06202c", false);
-}
 
 /* ----- terrain card = thin chrome frame, corner studs, a pool of terrain. Drawn centred on the origin ----- */
-function drawCard(c, id, w, h, poolAlpha, shadow) {
-  if (POSTER()) return drawCardPoster(c, id, w, h, poolAlpha, shadow);
-  var f = Math.max(2.5, w * 0.05), x = -w / 2, y = -h / 2, d = L.dpr, g, k;
-  g = c.createLinearGradient(x, y, x + w, y + h);
-  [[0, "#ffffff"], [0.2, "#9aa4c2"], [0.42, "#f1f4ff"], [0.6, "#6c7697"], [0.82, "#dfe5f8"], [1, "#7d86a6"]].forEach(function (s) { g.addColorStop(s[0], s[1]); });
-  c.save();
-  if (shadow) { c.shadowColor = "rgba(0,0,0,.6)"; c.shadowBlur = 9 * d; c.shadowOffsetX = 3 * d; c.shadowOffsetY = 6 * d; }
-  rr(c, x, y, w, h, 2.5); c.fillStyle = g; c.fill(); c.restore();
-  c.lineWidth = 1; c.strokeStyle = INK; rr(c, x, y, w, h, 2.5); c.stroke();
-  var iw = w - 2 * f, ih = h - 2 * f, ix = x + f, iy = y + f;
-  c.save(); c.beginPath(); c.rect(ix, iy, iw, ih); c.clip();
-  c.fillStyle = "#0a0624"; c.fillRect(ix, iy, iw, ih);
-  c.globalAlpha = poolAlpha;
-  texDraw(c, id, 0, 0, L.cwPx * d, L.chPx * d, ix, iy, iw, ih);
-  c.globalAlpha = 1;
-  g = c.createLinearGradient(0, iy, 0, iy + Math.min(10, ih * 0.12)); g.addColorStop(0, "rgba(4,0,30,.6)"); g.addColorStop(1, "rgba(4,0,30,0)"); c.fillStyle = g; c.fillRect(ix, iy, iw, ih); // recessed pool
-  g = c.createLinearGradient(ix, 0, ix + Math.min(8, iw * 0.16), 0); g.addColorStop(0, "rgba(4,0,30,.5)"); g.addColorStop(1, "rgba(4,0,30,0)"); c.fillStyle = g; c.fillRect(ix, iy, iw, ih);
-  c.fillStyle = "rgba(255,255,255,.13)"; c.beginPath(); c.moveTo(ix + iw * 0.45, iy); c.lineTo(ix + iw, iy); c.lineTo(ix + iw, iy + ih * 0.3); c.lineTo(ix + iw * 0.1, iy + ih * 0.8); c.lineTo(ix, iy + ih * 0.62); c.closePath(); c.fill(); // gloss
-  c.restore();
-  c.lineWidth = 0.8; c.strokeStyle = "rgba(26,16,53,.9)"; c.strokeRect(ix, iy, iw, ih);
-  var s = Math.max(3, f * 1.25), cs = [[x, y], [x + w, y], [x, y + h], [x + w, y + h]];
-  for (k = 0; k < 4; k++) { // corner diamond studs
-    c.save(); c.translate(cs[k][0] + (k % 2 ? -f / 2 : f / 2), cs[k][1] + (k < 2 ? f / 2 : -f / 2)); c.rotate(Math.PI / 4);
-    g = c.createLinearGradient(-s, -s, s, s); g.addColorStop(0, "#fff"); g.addColorStop(0.5, "#aab3d1"); g.addColorStop(1, "#4d5678");
-    c.fillStyle = g; c.fillRect(-s, -s, 2 * s, 2 * s); c.lineWidth = 1; c.strokeStyle = INK; c.strokeRect(-s, -s, 2 * s, 2 * s);
-    c.fillStyle = "rgba(255,255,255,.9)"; c.fillRect(-s * 0.4, -s * 0.4, s * 0.8, s * 0.8); c.restore();
-  }
-  if (id === 0) { var e = Math.min(iw, ih) * 0.32; c.strokeStyle = "#ff5a7a"; c.lineWidth = Math.max(2, Math.min(w, h) * 0.05); c.lineCap = "round"; c.beginPath(); c.moveTo(-e, -e); c.lineTo(e, e); c.moveTo(e, -e); c.lineTo(-e, e); c.stroke(); }
-}
 function chip(id) {
   if (id === ANY) return '<span class="chip any"></span>';
   if (!chipURL[id]) { var c = document.createElement("canvas"); c.width = c.height = 48; texDraw(c.getContext("2d"), id, 0, 0, 44 * L.dpr, 44 * L.dpr, 0, 0, 48, 48); chipURL[id] = c.toDataURL(); }
@@ -278,29 +131,6 @@ var LOGO_SVG = '<svg class="tlogo" viewBox="0 0 32 32" aria-label="TPBQ"><defs><
   '<g clip-path="url(#lgc)"><g clip-path="url(#lgh)"><rect x="0" y="0" width="16" height="12" fill="#3a9654"/><rect x="0" y="12" width="16" height="9" fill="#f2b33d"/><rect x="0" y="21" width="16" height="12" fill="#d65430"/>' +
   '<path d="M4 8l3-3 3 3M7 5v5M4 24l4-5 4 5" stroke="#14262b" stroke-width="1.3" fill="none"/><path d="M3 16q3-2 6 0t6 0" stroke="#14262b" stroke-width="1.1" fill="none"/></g></g>' +
   '<circle cx="16" cy="16" r="13" fill="none" stroke="#f4e6c8" stroke-width="2"/><path d="M16 3v26M3 16h26M16 3c6 4 6 22 0 26M16 3c-6 4-6 22 0 26M5 9.5h22M5 22.5h22" stroke="#f4e6c8" stroke-width="1" fill="none" opacity=".9"/></svg>';
-function alienSVGOld(o, p) {
-  if (POSTER()) return alienSVGPoster(o);
-  var base = TERRAINS[o.tint].color, hi = rgb(mix(base, [255, 255, 255], 0.3)), mid = rgb(mix(base, [10, 10, 40], 0.25)), lo = rgb(mix(base, [4, 4, 20], 0.72)), k = o.look, ink = INK;
-  var neon = ["#29f0ff", "#ff2bd6", "#ffb000"][k.antenna];
-  var s = '<svg viewBox="0 -4 58 84"><defs>' +
-    '<radialGradient id="' + p + 'h" cx=".3" cy=".25" r=".95"><stop offset="0" stop-color="' + hi + '"/><stop offset=".5" stop-color="' + mid + '"/><stop offset="1" stop-color="' + lo + '"/></radialGradient>' +
-    '<linearGradient id="' + p + 's" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4a5380"/><stop offset=".5" stop-color="#1e2342"/><stop offset="1" stop-color="#090b1a"/></linearGradient></defs>';
-  s += '<path d="M6 80 L11 59 Q29 50 47 59 L52 80 Z" fill="url(#' + p + 's)" stroke="' + ink + '" stroke-width="2"/>';
-  s += '<path d="M17 60 L22 80 M41 60 L36 80" stroke="' + neon + '" stroke-width="1.6" fill="none"/><path d="M25 66 h8" stroke="' + neon + '" stroke-width="2.4" stroke-linecap="round"/>';
-  s += '<path d="M16 57 Q29 64 42 57 L42 51 Q29 58 16 51 Z" fill="#7d86b3" stroke="' + ink + '" stroke-width="1.8"/>';
-  var hf = ' fill="url(#' + p + 'h)" stroke="' + ink + '" stroke-width="2.2" stroke-linejoin="round"/>';
-  if (k.head === 0) s += '<ellipse cx="29" cy="30" rx="13" ry="18"' + hf;
-  else if (k.head === 1) s += '<path d="M13 14 L45 14 L41 42 L29 50 L17 42 Z"' + hf;
-  else s += '<path d="M10 34 Q10 11 29 11 Q48 11 48 34 Q41 48 29 48 Q17 48 10 34 Z"' + hf;
-  if (k.eyes === 1) s += '<path d="M18 29 Q29 24 40 29 Q29 34 18 29 Z" fill="#eaffff" stroke="' + neon + '" stroke-width="1.2"/><circle cx="29" cy="29" r="1.8" fill="' + ink + '"/>';
-  else {
-    var ex = k.eyes === 2 ? [[22, 12], [36, -12]] : [[19, 14], [29, 0], [39, -14]];
-    ex.forEach(function (e) { var cy = e[1] === 0 ? 24 : 30; s += '<ellipse cx="' + e[0] + '" cy="' + cy + '" rx="4.6" ry="2" transform="rotate(' + e[1] + ' ' + e[0] + ' ' + cy + ')" fill="#eaffff" stroke="' + neon + '" stroke-width="1.1"/>'; });
-  }
-  s += '<path d="M25 41 h8 M26.5 44 h5" stroke="rgba(4,6,16,.7)" stroke-width="1.3" stroke-linecap="round"/>';
-  s += '<path d="M17 22 Q20 15 27 13" fill="none" stroke="rgba(255,255,255,.35)" stroke-width="2" stroke-linecap="round"/>';
-  return s + hatSVG(o) + "</svg>";
-}
 
 /* ----- tier 2/3 terrains: poster colour + inked symbol that reads as a variant of the parent ----- */
 PCOL = PCOL.concat(["#8a5442", "#1c6a3a", "#b4ccc0", "#8ec4ea", "#84ba54", "#c8702c", "#16347a", "#e6eef4", "#6a5048", "#6e1810",
@@ -308,7 +138,7 @@ PCOL = PCOL.concat(["#8a5442", "#1c6a3a", "#b4ccc0", "#8ec4ea", "#84ba54", "#c87
   "#a8dcd0", "#b8a888", "#7a8696", "#b89bd8", "#3b3580"]); // v1.9: 28 dunes (lilac), 29 ice cave (indigo)
 var PSTEP = { 8: 20, 13: 30, 14: 30, 10: 30, 16: 32, 28: 30, 29: 28 }, PINKC = { 13: "#f4e6c8", 15: "#f4e6c8", 16: "#f2913d", 27: "#14262b" };
 PCOL.push("#ec78c8"); // v2.0: 30 rainbow (the store paint)
-(function () { for (var id = 7; id < TERRAINS.length; id++) { var c = TERRAINS[id].color; TCOL[id] = rgb(mix(c, [255, 255, 255], 0.35)); PAINT[id] = posterPaint(id); } })();
+(function () { for (var id = 7; id < TERRAINS.length; id++) { var c = TERRAINS[id].color; TCOL[id] = rgb(mix(c, [255, 255, 255], 0.35)); } })();
 var RAINBOW_COLS = ["#e2622b", "#f2b33d", "#cede96", "#3a9654", "#46beba", "#2e6ebe", "#b89bd8"];
 TCOL[30] = "#ffb6e6";
 PAINT[30] = function (x, S, r) { // rainbow: bold diagonal bands with a scatter of sparkles
@@ -368,7 +198,7 @@ function getTex(id) {
   if (TEX[id]) return TEX[id];
   var k = id >= 7 ? 0.5 : 1, c = document.createElement("canvas"); c.width = c.height = Math.ceil(texS * L.dpr * k);
   var x = c.getContext("2d"); x.scale(L.dpr * k, L.dpr * k);
-  (id === 30 ? PAINT[30] : POSTER() || id >= 7 ? posterPaint(id) : PAINT[id])(x, texS, makeRng(1000 + id * 77)); c.k = k; TEX[id] = c;
+  (id === 30 ? PAINT[30] : posterPaint(id))(x, texS, makeRng(1000 + id * 77)); c.k = k; TEX[id] = c;
   return c;
 }
 function texDraw(ctx, id, sx, sy, sw, sh, dx, dy, dw, dh) { var c = getTex(id), k = c.k; ctx.drawImage(c, sx * k, sy * k, sw * k, sh * k, dx, dy, dw, dh); }
@@ -384,7 +214,7 @@ var BOT_ICON = {
 function botSVG(b) { return '<svg viewBox="0 0 24 24">' + BOT_ICON[b] + "</svg>"; }
 function hatSVG(o) {
   if (typeof META === "undefined" || !META.hq.hats) return "";
-  var k = (o.look.head + o.look.eyes) % 3, ink = POSTER() ? PINK : INK, c = ["#d9471f", "#f2b33d", "#3aa7a3"][o.look.antenna];
+  var k = (o.look.head + o.look.eyes) % 3, ink = PINK, c = ["#d9471f", "#f2b33d", "#3aa7a3"][o.look.antenna];
   if (k === 0) return '<path d="M19 1h20v11H19z" fill="' + ink + '"/><path d="M12 11h34v4H12z" fill="' + ink + '"/><path d="M19 8h20v3H19z" fill="' + c + '"/>';
   if (k === 1) return '<path d="M29 -2L18 15h22z" fill="' + c + '" stroke="' + ink + '" stroke-width="1.5"/><circle cx="29" cy="-1" r="3" fill="#f4e6c8" stroke="' + ink + '" stroke-width="1"/>';
   return '<path d="M15 14Q15 3 29 3Q43 3 43 14z" fill="' + c + '" stroke="' + ink + '" stroke-width="1.5"/><path d="M40 13h12v3H40z" fill="' + ink + '"/>';
@@ -440,14 +270,14 @@ function solarHit(sys, px, py) { var best = -1, bd = 30 * 30; sys.planets.forEac
 
 /* ----- v1.1: mixing well, store icons, galaxy intro art, tutorial demo planet ----- */
 function drawWellTile(x, id, w, h) { // palette well: fills the whole tile like a terrain card, with an oval pool of terrain inside
-  var pst = POSTER(), rim = pst ? "#f4e6c8" : "#aab3d1", ink = pst ? PINK : INK, k, rx = w * 0.36, ry = h * 0.34, cy = -h * 0.04;
+  var rim = "#f4e6c8", ink = PINK, k, rx = w * 0.36, ry = h * 0.34, cy = -h * 0.04;
   x.save();
   x.fillStyle = "rgba(0,0,0,.4)"; rr(x, -w / 2 + 3, -h / 2 + 3, w, h, 11); x.fill();
   x.fillStyle = rim; rr(x, -w / 2, -h / 2, w, h, 11); x.fill(); x.strokeStyle = ink; x.lineWidth = 2; x.stroke();
   x.save(); x.beginPath(); x.ellipse(0, cy, rx, ry, 0, 0, 7); x.clip();
   if (id) texDraw(x, id, 0, 0, 140, 140, -rx, cy - rx, rx * 2, rx * 2);
   else {
-    x.fillStyle = pst ? "#24525b" : "#1a2150"; x.fillRect(-rx, cy - ry, rx * 2, ry * 2);
+    x.fillStyle = "#24525b"; x.fillRect(-rx, cy - ry, rx * 2, ry * 2);
     x.strokeStyle = "rgba(244,230,200,.45)"; x.lineWidth = 1.4;
     for (k = 1; k <= 2; k++) { x.beginPath(); x.ellipse(0, cy, rx * 0.3 * k, ry * 0.3 * k, 0, 0, 7); x.stroke(); }
   }
@@ -458,16 +288,16 @@ function drawWellTile(x, id, w, h) { // palette well: fills the whole tile like 
   x.restore();
 }
 function drawWell(x, id, w, h) { // a stone basin holding a pool of terrain (or empty water), centred on the origin
-  var r = Math.min(w * 0.5, h * 0.4), cy = -h * 0.04, pst = POSTER(), rim = pst ? "#f4e6c8" : "#aab3d1", ink = pst ? PINK : INK, k;
+  var r = Math.min(w * 0.5, h * 0.4), cy = -h * 0.04, rim = "#f4e6c8", ink = PINK, k;
   x.save();
   x.fillStyle = "rgba(0,0,0,.4)"; x.beginPath(); x.ellipse(3, cy + 4, r, r, 0, 0, 7); x.fill();
-  x.fillStyle = pst ? "#8a5442" : "#4d5678"; x.fillRect(-r * 0.45, cy + r * 0.6, r * 0.9, h * 0.5 - r * 0.6 - cy); // pedestal
+  x.fillStyle = "#8a5442"; x.fillRect(-r * 0.45, cy + r * 0.6, r * 0.9, h * 0.5 - r * 0.6 - cy); // pedestal
   x.strokeStyle = ink; x.lineWidth = 1.5; x.strokeRect(-r * 0.45, cy + r * 0.6, r * 0.9, h * 0.5 - r * 0.6 - cy);
   x.fillStyle = rim; x.beginPath(); x.arc(0, cy, r, 0, 7); x.fill(); x.lineWidth = 2; x.stroke();
   var pr = r * 0.74; x.save(); x.beginPath(); x.arc(0, cy, pr, 0, 7); x.clip();
   if (id) texDraw(x, id, 0, 0, 140, 140, -pr, cy - pr, pr * 2, pr * 2);
   else {
-    x.fillStyle = pst ? "#24525b" : "#1a2150"; x.fillRect(-pr, cy - pr, pr * 2, pr * 2);
+    x.fillStyle = "#24525b"; x.fillRect(-pr, cy - pr, pr * 2, pr * 2);
     x.strokeStyle = "rgba(244,230,200,.45)"; x.lineWidth = 1.2;
     for (k = 1; k <= 2; k++) { x.beginPath(); x.ellipse(0, cy, pr * 0.32 * k, pr * 0.14 * k, 0, 0, 7); x.stroke(); }
   }
@@ -536,7 +366,7 @@ function drawDemoPlanet(c, ids, frac) { // tutorial: a half-painted planet, squa
   c.width = c.height = px; c.style.width = c.style.height = (px / L.dpr) + "px";
   for (i = 0; i < G * G; i++) if (g.inside[i]) {
     var X = (i % G) * cs, Y = ((i / G) | 0) * cs, u = (i % G) / G, v = ((i / G) | 0) / G;
-    x.fillStyle = POSTER() ? "#0f272c" : "#0a1030"; x.fillRect(X, Y, cs, cs);
+    x.fillStyle = "#0f272c"; x.fillRect(X, Y, cs, cs);
     if (u + v * 0.4 < frac * 1.4 && r() < 0.97) { var id = ids[Math.min(ids.length - 1, Math.floor(v * ids.length))]; texDraw(x, id, X * 4, Y * 4, cs * 4, cs * 4, X, Y, cs, cs); }
     x.fillStyle = "rgba(255,255,255,.12)"; x.fillRect(X, Y, cs, 1); x.fillRect(X, Y, 1, cs); n++;
   }
