@@ -718,5 +718,37 @@ const baseSpec = { n: 3, shapes: ["circle"], sizeMin: 100, sizeMax: 100, tier2: 
   for (let i = 0; i < 300; i++) { const rr = ctx.newRun(m3, c, rng(i)); rr.items.streak = 3; rr.items.savings = 3; rr.items.options = 99; rr.items.overtime = 3; rr.items.lucky = 4; rr.items.premium = 3; const o = ctx.storeOffers(rr, m3, c, rng(i + 7)); if (o.filter((x) => x.startsWith("union")).length > 1) two++; }
   ok("25m never more than one agreement on a shelf, even a 5-slot one", two === 0);
 }
+{ // ---------- v2.1.3: empty-spot hint ----------
+  const c = JSON.parse(JSON.stringify(ctx.CONFIG_DEFAULTS));
+  ok("28a hint defaults: after 5 s idle, only past 50% painted", c.idleHintSec === 5 && c.idleHintMinPct === 50);
+  const g = ctx.makeGrid(10, "square"); g.cells.fill(1); [0, 1, 10, 55, 99].forEach((i) => (g.cells[i] = 0));
+  const sp = ctx.emptySpots(g);
+  ok("28b empty spots: edge-connected groups, biggest first, centred", sp.length === 3 && sp[0].n === 3 && sp[1].n === 1 && Math.abs(sp[0].cx - 5 / 6) < 1e-9 && Math.abs(sp[0].cy - 5 / 6) < 1e-9, sp.map((x) => x.n));
+  const diag = ctx.makeGrid(2, "square"); diag.cells.set([0, 1, 1, 0]);
+  ok("28c corners don't join two spots", ctx.emptySpots(diag).length === 2);
+  const r = ctx.createPaintRound(c, { n: 3, shapes: ["circle"], owned: ctx.emptyOwned(), seconds: 60, mods: [] }, rng(1)), rg = r.grid, idx = [];
+  for (let i = 0; i < rg.cells.length; i++) if (rg.inside[i]) idx.push(i);
+  const paint = (n) => { rg.cells.fill(0); for (let k = 0; k < n; k++) rg.cells[idx[k]] = 1; r.blank = rg.total - n; };
+  paint(Math.floor(rg.total * 0.5));
+  ok("28d no hint at 50% painted or less", ctx.hintState(r, c) === null);
+  paint(Math.floor(rg.total * 0.9));
+  const h = ctx.hintState(r, c);
+  ok("28e over 50%: painted %, the ship line and the spots", h && h.pct === Math.floor(100 * (rg.total - r.blank) / rg.total) && h.pct >= 89 && h.shipAt === 99 && h.spots.length >= 1 && h.spots.every((s) => s.body === -1) && h.spots.reduce((a, s) => a + s.n, 0) === r.blank && !h.picky, h && [h.pct, h.spots.length]);
+  ok("28f painted % rounds down, so it never claims the ship line early; a planet that's already done gets no hint", (paint(rg.total - Math.ceil(rg.total * 0.015)), ctx.hintState(r, c).pct === 98) && (paint(rg.total - 1), ctx.hintState(r, c) === null));
+  ok("28g idleHintSec 0 switches it off", ctx.hintState(r, { ...c, idleHintSec: 0 }) === null);
+  const ra = ctx.createPaintRound(c, { n: 3, shapes: ["circle"], owned: ctx.emptyOwned(), seconds: 60, mods: [], autoFinish: true }, rng(1));
+  ra.grid.cells.fill(0); ra.blank = ra.grid.total; let k = 0; for (let i = 0; i < ra.grid.cells.length && k < ra.grid.total * 0.8; i++) if (ra.grid.inside[i]) { ra.grid.cells[i] = 1; ra.blank--; k++; }
+  ok("28h with Auto-Finish the ship line is 95%", ctx.hintState(ra, c).shipAt === 95);
+  const rm = ctx.createPaintRound(c, { n: 3, moons: true, moonChance: 1, owned: ctx.emptyOwned(), shapes: ["circle"], seconds: 60, mods: [] }, rng(2));
+  rm.grid.cells.forEach((_, i) => { if (rm.grid.inside[i]) rm.grid.cells[i] = 1; }); rm.blank = 0;
+  const m0 = rm.moons[0]; let half = 0; m0.grid.cells.forEach((_, i) => { if (m0.grid.inside[i] && half++ % 2) { m0.grid.cells[i] = 1; m0.blank--; } });
+  const hm = ctx.hintState(rm, c);
+  ok("28i a finished planet waiting on a moon: only the moon's spots", hm && hm.spots.length > 0 && hm.spots.every((s) => s.body === 0) && hm.onMoons === hm.spots.length);
+  const rp = ctx.createPaintRound(c, { n: 4, shapes: ["square"], owned: ctx.emptyOwned(), seconds: 60, mods: [] }, rng(3)), o = rp.queue[0], pg = rp.grid;
+  o.picky = { t: o.slots[0].terrain, no: [o.slots[1].terrain, o.slots[2].terrain] };
+  for (let i = 0; i < pg.cells.length; i++) pg.cells[i] = (i % pg.G) < pg.G / 2 ? o.picky.t : o.picky.no[0]; rp.blank = 0;
+  const hp = ctx.hintState(rp, c);
+  ok("28j fully painted but a picky border is broken: the hint points at the seams", hp && hp.picky && hp.spots.length === 0 && hp.pct === 100);
+}
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
