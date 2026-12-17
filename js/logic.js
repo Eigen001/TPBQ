@@ -1,5 +1,5 @@
 "use strict";
-var VERSION = "v2.1 build 2026-12-06 (planet shading, new shape sets, bot intros, stackable store items)";
+var VERSION = "v2.1.3 build 2026-12-17 (empty-spot hint)";
 
 /* ================= PURE LOGIC (no DOM) - tested by logic.test.mjs ================= */
 // THE one tunable object. Everything here is live-editable in the settings panel.
@@ -13,6 +13,8 @@ var CONFIG_DEFAULTS = {
   musicStyle: "chip",               // chip | wave | funk
   brushRadiusPct: 22,               // brush radius as % of the MAX planet radius
   paintFinishPct: 99,               // planet auto-finishes at this % covered
+  idleHintSec: 5,                   // v2.1.3: after this many seconds without painting, empty spots flash red (0 = off)
+  idleHintMinPct: 50,               // v2.1.3: ... but only once the planet is more than this % painted
   brushOffsetY: 5,                  // px the spray lands above the finger
   gradeMaxSum: [4, 10, 18, 28, 40], // S, A, B, C, D (inclusive); above = F
   payPct: [125, 100, 75, 50, 25, 0],
@@ -780,6 +782,33 @@ function summarizeRound(r) {
   };
 }
 
+/* ----- v2.1.3 empty-spot hint: where the unpainted squares are, and how much of the job is painted ----- */
+function emptySpots(grid) { // connected groups of blank squares, biggest first: { n, cx, cy (grid units), cells[] }
+  var G = grid.G, seen = new Uint8Array(grid.cells.length), out = [];
+  for (var i = 0; i < grid.cells.length; i++) {
+    if (!grid.inside[i] || grid.cells[i] || seen[i]) continue;
+    var st = [i], cells = [], sx = 0, sy = 0; seen[i] = 1;
+    while (st.length) {
+      var k = st.pop(), ns = nbrs(k, G, grid.cells.length); cells.push(k); sx += k % G + 0.5; sy += ((k / G) | 0) + 0.5;
+      for (var q = 0; q < ns.length; q++) { var j = ns[q]; if (!seen[j] && grid.inside[j] && !grid.cells[j]) { seen[j] = 1; st.push(j); } }
+    }
+    out.push({ n: cells.length, cx: sx / cells.length, cy: sy / cells.length, cells: cells });
+  }
+  return out.sort(function (a, b) { return b.n - a.n; });
+}
+function hintState(r, cfg) { // null while the job is at or under idleHintMinPct painted; otherwise what the hint should show
+  if (r.over || !(cfg.idleHintSec > 0)) return null;
+  var bodies = [r].concat(r.moons || []), tot = 0, blank = 0;
+  bodies.forEach(function (B) { tot += B.grid.total; blank += B.blank; });
+  var pct = tot ? Math.floor(100 * (tot - blank) / tot) : 0, ship = r.autoFinish ? cfg.autoFinishPct : cfg.paintFinishPct;
+  if (pct <= cfg.idleHintMinPct) return null;
+  var spots = [];
+  bodies.forEach(function (B, k) { if (!bodyDone(B, ship)) emptySpots(B.grid).forEach(function (s) { s.body = k - 1; spots.push(s); }); }); // body -1 = the planet, 0+ = a moon
+  var picky = !spots.length && !!r.queue[0].picky && pickyContacts(r.grid.cells, r.grid, r.queue[0].picky).length > 0;
+  if (!spots.length && !picky) return null;
+  return { pct: pct, shipAt: ship, spots: spots, onMoons: spots.filter(function (s) { return s.body >= 0; }).length, picky: picky };
+}
+
 /* ----- story run: 4 galaxies x (3 levels + boss). Galaxy 1 is always the same; galaxies 2-4 each draw one complication ----- */
 var GALAXIES = 4, LPG = 4, LEVELS = GALAXIES * LPG;
 var COMPLICATIONS = ["bot:hot", "bot:chill", "bot:low", "bot:high", "shapes:basic", "shapes:geometric", "shapes:royal", "shapes:sharp", "recipes", "picky", "moons"]; // exactly ONE per galaxy, drawn from what the company has unlocked
@@ -1179,6 +1208,7 @@ function sanitizeConfig() {
   CONFIG.hapticPaintMs = Math.max(20, CONFIG.hapticPaintMs);
   CONFIG.dialMinPct = Math.max(1, CONFIG.dialMinPct); CONFIG.dialMaxPct = Math.max(CONFIG.dialMinPct, CONFIG.dialMaxPct); CONFIG.dialStepPct = Math.max(0.5, CONFIG.dialStepPct);
   CONFIG.undoCount = Math.max(0, CONFIG.undoCount | 0);
+  CONFIG.idleHintSec = Math.max(0, CONFIG.idleHintSec); CONFIG.idleHintMinPct = Math.max(0, Math.min(99, CONFIG.idleHintMinPct));
   CONFIG.levelBase = Math.max(1, CONFIG.levelBase); CONFIG.levelStep = Math.max(0, CONFIG.levelStep); CONFIG.maxLevel = Math.max(1, Math.min(UNLOCKS.length + 1, CONFIG.maxLevel | 0));
   CONFIG.moonBrushPct = Math.max(5, CONFIG.moonBrushPct); CONFIG.pulseSec = Math.max(0.2, CONFIG.pulseSec);
   CONFIG.moonSizeRange = [Math.max(5, Math.min(CONFIG.moonSizeRange[0], CONFIG.moonSizeRange[1])), Math.min(80, Math.max(CONFIG.moonSizeRange[0], CONFIG.moonSizeRange[1]))];

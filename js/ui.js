@@ -75,6 +75,7 @@ var brush = 1, wells = [0], brushWell = null, lastWell = 0, drag = null, paint =
 var peekUsed = false, peekUntil = -1, hiddenShown = false, spinAng = 0, fogPts = [];
 var sys = null, solarT = 0, solarSel = -1, stockEarned = 0;
 var moonViews = [], slip = null, orbitAng = 0, shiftX = 0, shiftY = 0, gameSong = "game", rainbowWas = false;
+var hintIdle = 0, hint = null, hintSig = ""; // v2.1.3 empty-spot hint
 function paletteIds() { return basesOf(round ? round.owned : null).concat([0]); } // the unlocked base terrains, then ERASE
 
 /* ----- planet = squares, drawn as three stacked layers: base (empty squares) / paint (one tile per square,
@@ -404,7 +405,7 @@ function setBrushShape(k) { round.shape = k; if (spec.story && RUN) { RUN.brushS
 /* ----- quit: pauses the round and asks what to do ----- */
 function openQuit() {
   if (phase !== "play" && phase !== "countdown") return;
-  pausedFrom = phase; phase = "paused"; paint = null; cdToken++; AudioSys.music(null);
+  pausedFrom = phase; phase = "paused"; paint = null; cdToken++; AudioSys.music(null); hideHint();
   $("cd").style.display = "none"; $("banner").style.display = "none";
   var h = '<div class="qbox"><b>PAUSED</b>';
   if (spec.story) h += '<button id="qKeep" class="pri">KEEP RUN, QUIT TO MENU</button><small>Replay this solar system from the start later</small><button id="qAband">ABANDON RUN</button>';
@@ -439,7 +440,7 @@ function beginLevel() {
   round = createPaintRound(CONFIG, spec, makeRng(seed)); round.rainbowUntil = -1; rainbowWas = false;
   slip = round.mod.slippery ? (function () { var a = Math.random() * 6.283; return { x: 0, y: 0, vx: Math.cos(a), vy: Math.sin(a) }; })() : null; orbitAng = 0;
   gameSong = spec.boss ? "boss" : (spec.story ? spec.l % 2 === 1 : Math.random() < 0.5) ? "game2" : "game"; // v2.0: two gameplay tunes alternate, bosses get their own
-  paint = null; lastSecShown = -1; builtKey = ""; LY = null; undoStack = []; bucketArmed = false; wells = []; for (var w = 0; w < spec.wells; w++) wells.push(spec.sous ? sousPick(round.owned, makeRng((seed ^ 0x5bd1e995) >>> 0)) : 0); brushWell = null; lastWell = 0; drag = null; peekUsed = false; peekUntil = -1; hiddenShown = false; spinAng = 0; fogPts = [];
+  hideHint(); paint = null; lastSecShown = -1; builtKey = ""; LY = null; undoStack = []; bucketArmed = false; wells = []; for (var w = 0; w < spec.wells; w++) wells.push(spec.sous ? sousPick(round.owned, makeRng((seed ^ 0x5bd1e995) >>> 0)) : 0); brushWell = null; lastWell = 0; drag = null; peekUsed = false; peekUntil = -1; hiddenShown = false; spinAng = 0; fogPts = [];
   if (brush === undefined || paletteIds().indexOf(brush) < 0) brush = paletteIds()[0];
   wrapEl.style.transform = "";
   show("game");
@@ -476,13 +477,14 @@ function go() {
 }
 function endRound() {
   if (phase !== "play") return;
+  hideHint();
   phase = "over"; paint = null; lastSecShown = -1; updateTimer();
   AudioSys.music(null); AudioSys.sfx("end");
   var my = ++cdToken;
   setTimeout(function () { if (my === cdToken) showResults(); }, 1000);
 }
 var FENCE_SVG = '<svg viewBox="0 0 20 14"><path d="M3 2v11M10 1v12M17 2v11M1 5h18M1 10h18" stroke="#d9471f" stroke-width="2.4" stroke-linecap="round"/></svg>';
-function newPlanetUI(slide) { undoStack = []; bucketArmed = false; buildLayers(); renderPlanet(); refreshLocked(); updateOrderUI(slide); updateHud(); refreshTools(); fogPts = []; if (round.mod.fog) drawFog(performance.now()); }
+function newPlanetUI(slide) { hideHint(); undoStack = []; bucketArmed = false; buildLayers(); renderPlanet(); refreshLocked(); updateOrderUI(slide); updateHud(); refreshTools(); fogPts = []; if (round.mod.fog) drawFog(performance.now()); }
 function doSkip() {
   if (phase !== "play") return;
   paint = null;
@@ -522,6 +524,7 @@ function toScreen(c, gx, gy) {
     if (e.target && e.target.closest && e.target.closest("button")) return;
     e.preventDefault();
     if (phase !== "play" || paint) return;
+    hideHint(); // v2.1.3: touching the planet clears the empty-spot hint
     if (spec.undo) { undoStack.push(snapGrid(round)); if (undoStack.length > 6) undoStack.shift(); }
     var off = brushOff(e), tgt = moonAt(e.clientX, e.clientY - off); // v2.0: a moon under the finger gets painted instead of the planet
     if (bucketArmed && !round.bucketUsed) { // fill bucket: one tap floods the connected same-terrain area
@@ -614,6 +617,51 @@ function afterPaint(changed, v) { // redraw changed squares; ship the planet (an
   }
   renderPlanet();
 }
+/* ----- v2.1.3 empty-spot hint: when the player stops painting for idleHintSec on a planet that's more than idleHintMinPct painted,
+   the empty squares flash red with a sonar ping on each spot, and a banner says how many are left and how much is painted.
+   Touching the planet clears it; stopping again brings it back. If the planet is covered but a picky border is broken, the banner points at the seams. ----- */
+function hideHint() { hintIdle = 0; hint = null; hintSig = ""; hintBanner(); }
+function hintTick(dt) {
+  if (paint) { hintIdle = 0; return; }
+  hintIdle += dt;
+  if (!(CONFIG.idleHintSec > 0) || hintIdle < CONFIG.idleHintSec) return;
+  var sig = round.planetNo + ":" + round.blank + ":" + round.moons.map(function (m) { return m.blank; }).join(","); // a meteor or an undo changes the blanks, so the hint follows
+  if (hint && sig === hintSig) return;
+  if (!hint && sig === hintSig) return; // already checked this exact planet state and there was nothing to show
+  hintSig = sig; hint = hintState(round, CONFIG); hintBanner();
+}
+function hintBanner() {
+  var el = $("hintBan"); if (!el) return;
+  if (!hint) { el.style.display = "none"; return; }
+  var n = hint.spots.length, moons = round.moons.length > 1 ? "MOONS" : "MOON", head, sub = hint.pct + "% painted - ships at " + hint.shipAt + "%", extra = "";
+  if (hint.picky) { head = "BORDERS STILL TOUCHING"; extra = "Fix the red seams and it ships"; }
+  else {
+    head = (n > 9 ? "LOTS OF LITTLE GAPS LEFT" : n + (n === 1 ? " EMPTY SPOT LEFT" : " EMPTY SPOTS LEFT")) + (hint.onMoons === n ? " ON THE " + moons : ""); // past 9, a count is just noise
+    if (hint.onMoons && hint.onMoons < n) extra = "Check the " + moons.toLowerCase() + " too";
+  }
+  el.innerHTML = "<b>" + head + "</b><small>" + sub + "</small>" + (extra ? "<small>" + extra + "</small>" : "");
+  var low = 0, high = 0, G = round.grid.G; // sit at the top when most of the planet's empty squares are in its bottom half, so the banner never covers them
+  hint.spots.forEach(function (s) { if (s.body < 0) { if (s.cy > G / 2) low += s.n; else high += s.n; } });
+  el.classList.toggle("top", low > high); el.style.display = "block";
+}
+function drawHint() {
+  if (!LY || !L) return;
+  var t = performance.now() / 1000, a = Math.sin(t * 7) > 0 ? 0.8 : 0.35, d = L.dpr;
+  var pings = {}; // pings go on the biggest spots only: up to 6 on the planet, 2 per moon
+  hint.spots.forEach(function (s, si) {
+    var g, cell; pings[s.body] = (pings[s.body] || 0) + 1;
+    gctx.save();
+    if (s.body < 0) { g = round.grid; cell = LY.S / d; var c = wrapCentre(); gctx.translate(c.x, c.y); gctx.rotate(spinAng * Math.PI / 180); gctx.translate(-LY.css / 2, -LY.css / 2); }
+    else { var mv = moonViews[s.body]; if (!mv) { gctx.restore(); return; } var r = mv.cv.getBoundingClientRect(); g = mv.m.grid; cell = r.width / g.G; gctx.translate(r.left, r.top); }
+    gctx.fillStyle = "rgba(255,59,59," + a + ")";
+    for (var k = 0; k < s.cells.length; k++) { var i = s.cells[k]; gctx.fillRect((i % g.G) * cell, ((i / g.G) | 0) * cell, cell + 0.5, cell + 0.5); }
+    if (pings[s.body] <= (s.body < 0 ? 6 : 2)) { // a sonar ping on each of the biggest spots
+      var p = ((t + si * 0.3) % 1.6) / 1.6, rad = Math.max(1.2, Math.sqrt(s.n) * 0.7) * cell + 6;
+      gctx.strokeStyle = "rgba(255,59,59," + (1 - p).toFixed(3) + ")"; gctx.lineWidth = 3; gctx.beginPath(); gctx.arc(s.cx * cell, s.cy * cell, rad + p * 22, 0, 7); gctx.stroke();
+    }
+    gctx.restore();
+  });
+}
 function drawCursor() {
   var d = L ? L.dpr : 1;
   gctx.setTransform(1, 0, 0, 1, 0, 0); gctx.clearRect(0, 0, ghostEl.width, ghostEl.height);
@@ -632,6 +680,7 @@ function drawCursor() {
     gctx.strokeStyle = "#ff4a2a"; gctx.lineWidth = 4; gctx.setLineDash([7, 6]); gctx.beginPath(); gctx.arc(p.x, p.y, m.rad * cell, 0, 7); gctx.stroke(); gctx.setLineDash([]);
     gctx.fillStyle = "rgba(255,74,42,.25)"; gctx.fill();
   }
+  if (hint) drawHint();
   if (!paint) return;
   var x = paint.x, y = paint.y - paint.off, col = TCOL[activeId()] || "#f4e6c8";
   if (paint.body >= 0 && moonViews[paint.body]) { var mv = moonViews[paint.body], mr = moonBrushRad(round, mv.m) * mv.cv.getBoundingClientRect().width / mv.m.grid.G; gctx.strokeStyle = "rgba(5,6,15,.8)"; gctx.lineWidth = 4; gctx.beginPath(); gctx.arc(x, y, mr, 0, 7); gctx.stroke(); gctx.strokeStyle = col; gctx.lineWidth = 2; gctx.stroke(); return; }
@@ -667,6 +716,7 @@ function frame(now) {
     if (moonViews.length && (slip || round.mod.orbit)) positionMoons();
     if (rainbowWas !== rainbowOn()) { rainbowWas = rainbowOn(); refreshBrushUI(); refreshTools(); } else if (rainbowWas) refreshTools();
     if (paint && !round.over) doSpray(now);
+    if (!round.over) hintTick(dt);
     var hide = !!round.mod.hidden && round.elapsed - round.planetStart > CONFIG.hiddenShowSec;
     if (hide !== hiddenShown) { hiddenShown = hide; updateOrderUI(false); }
     if (peekUntil >= 0) { if (round.elapsed < peekUntil) showPct(); else { peekUntil = -1; if (!CONFIG.debugLivePct) $("debug").textContent = ""; } }
@@ -1344,7 +1394,7 @@ var SETTINGS = [
   ["#", "ROUND"],
   ["roundSeconds", "Round seconds"], ["GRID", "Planet grid: squares across", [25, 50, 75, 100]], ["GRID", "Planet grid: custom (8-200)"],
   ["canvasDiameterPct", "Max planet size % of screen width"], ["brushRadiusPct", "Brush size % of max planet"],
-  ["minTargetPct", "Min target %"], ["maxTargetPct", "Max target %"], ["paintFinishPct", "Planet auto-finishes at % filled"], ["brushOffsetY", "Brush lands px above finger"],
+  ["minTargetPct", "Min target %"], ["maxTargetPct", "Max target %"], ["paintFinishPct", "Planet auto-finishes at % filled"], ["idleHintSec", "Empty-spot hint after sec without painting (0 = off)"], ["idleHintMinPct", "  only once the planet is more than % painted"], ["brushOffsetY", "Brush lands px above finger"],
   ["skipEnabled", "Skip enabled"], ["skipPenaltySec", "Skip time penalty sec"], ["debugLivePct", "Debug live % readout"], ["countdown", "3-2-1 countdown"],
   ["#", "SCORING"],
   ["gradeMaxSum", "gradeMaxSum S,A,B,C,D"], ["payPct", "payPct S..F"], ["bonusMC", "bonusMC S..F"], ["payRanges", "Pay ranges for 3 / 4 / 5 terrains (lo-hi)"],
