@@ -1,5 +1,5 @@
 "use strict";
-var VERSION = "v2.1.3 build 2026-12-17 (empty-spot hint)";
+var VERSION = "v2.2 build 2026-12-19 (lore, Beezo, new review cards)";
 
 /* ================= PURE LOGIC (no DOM) - tested by logic.test.mjs ================= */
 // THE one tunable object. Everything here is live-editable in the settings panel.
@@ -212,7 +212,7 @@ function splitPcts(n, min, max, rng) { // n integers summing to 100, each within
 var ALIEN_TITLES = ["Mr.", "Mrs.", "Ms.", "Dr.", "Lady", "Lord", "Captain", "Madame", "Sir", "Chief", "Professor", "Baron", "Auntie", "Admiral", "Dame", "Uncle",
   "Count", "Duchess", "Grand Vizier", "Supreme Leader", "Little", "Big", "Old", "Young", "Señor", "Herr", "Mx.", "Comrade", "Reverend", "Sheriff", "Coach", "Nurse",
   "Agent", "Magistrate", "Overlord", "Grandma", "Grandpa", "Cousin", "Sergeant", "Lieutenant", "Ambassador", "Senator", "Wizard", "Saint", "Prince", "Princess", "Emperor", "The Honourable"];
-var ALIEN_NAMES = ["Blorbo", "Zib", "Snorvek", "Glorp", "Vex", "Quazzle", "Mubb", "Xanthor", "Plim", "Zorgle", "Wubwub", "Skreel", "Thrax", "Oomla", "Fizzbin", "Krellick", "Bloop", "Yonk", "Drazzle", "Splern", "Gnarf", "Zizzix", "Hork", "Pleeb", "Morbo", "Squee", "Blixt", "Urgo",
+var ALIEN_NAMES = ["Blorbo", "Zib", "Snorvek", "Glorp", "Vex", "Quazzle", "Mubb", "Xanthor", "Plim", "Snorkle", "Wubwub", "Skreel", "Thrax", "Oomla", "Fizzbin", "Krellick", "Bloop", "Yonk", "Drazzle", "Splern", "Gnarf", "Zizzix", "Hork", "Pleeb", "Morbo", "Squee", "Blixt", "Urgo",
   "Flumph", "Grizzik", "Vorbin", "Quill", "Snibbet", "Torgo", "Wazzle", "Yibbit", "Klonk", "Mirzak", "Ploob", "Rhazz", "Shmorp", "Tibbin", "Ulgar", "Vimble", "Wonko", "Xyloth", "Zoobie", "Bramble", "Crunk", "Dweezil",
   "Eebo", "Frobb", "Gilmo", "Hubbub", "Izzik", "Jorble", "Kazoo", "Lurk", "Mimsy", "Nubb", "Orrin", "Pazuzu", "Quonk", "Rumbo", "Sprock", "Twerk", "Umbo", "Vrill", "Wibble", "Xax", "Yarbo", "Zelph", "Glimmox",
   "Snazz", "Throbbin", "Bungo", "Fleeb", "Krang", "Mungus", "Plotz", "Squidge", "Tonk", "Blibbo", "Zargon"];
@@ -533,14 +533,20 @@ function autoFill(grid, order) {
 /* ----- boss modifiers ----- */
 var MODS = ["hidden", "shrink", "meteors", "spin", "mirror", "rush", "vip", "fickle", "fog", "locked", "six", "pulse", "slippery", "orbit"];
 var MOD_INFO = {
-  hidden: ["HIDDEN ORDER", "Percentages vanish after a few seconds"], shrink: ["SHRINKING BRUSH", "Your brush shrinks all round"],
-  meteors: ["METEORS", "Chunks of your planet get blasted blank"], spin: ["SPINNING PLANET", "The planet rotates while you paint"],
-  mirror: ["MIRROR BRUSH", "Every dab is mirrored left-right"], rush: ["RUSH", "A much shorter clock"],
-  vip: ["VIP CLIENTS", "Below grade B earns nothing"], fickle: ["FICKLE CLIENT", "Targets change mid-order"],
-  fog: ["FOG", "You only see near your finger"], locked: ["LOCKED PALETTE", "Two terrains are locked at a time"],
-  six: ["EVERY TERRAIN", "Every order wants every base terrain you have"],
-  pulse: ["PULSING BRUSH", "Your brush keeps growing and shrinking"], slippery: ["SLIPPERY PLANET", "The planet slides around while you paint"],
-  orbit: ["ORBITING MOONS", "The moons won't sit still"]
+  hidden: ["HIDDEN ORDER", "The customer's percentages disappear after a few seconds, so take a good look before they go."],
+  shrink: ["SHRINKING BRUSH", "Your brush gets a little smaller the whole way through."],
+  meteors: ["METEORS", "Every so often a meteor knocks a hole in your planet, and you'll have to paint it again."],
+  spin: ["SPINNING PLANET", "The planet slowly turns while you paint it."],
+  mirror: ["MIRROR BRUSH", "Everything you paint is copied onto the other side of the planet."],
+  rush: ["RUSH", "You get a lot less time on the clock."],
+  vip: ["VIP CLIENTS", "These customers won't pay a thing for anything below a B."],
+  fickle: ["FICKLE CLIENT", "Customers change their minds about the percentages halfway through."],
+  fog: ["FOG", "You can only see the part of the planet right around your finger."],
+  locked: ["LOCKED PALETTE", "Two of your paints are locked at any one time, and which two keeps changing."],
+  six: ["EVERY TERRAIN", "Every customer wants every base terrain you have on their planet."],
+  pulse: ["PULSING BRUSH", "Your brush keeps growing and shrinking as you paint."],
+  slippery: ["SLIPPERY PLANET", "The planet slides around the screen while you're trying to paint it."],
+  orbit: ["ORBITING MOONS", "The moons won't sit still. They circle the planet while you paint."]
 };
 function modKey(m) { return "mod" + m.charAt(0).toUpperCase() + m.slice(1); }
 function enabledMods(cfg) { return MODS.filter(function (m) { return cfg[modKey(m)]; }); }
@@ -814,16 +820,16 @@ var GALAXIES = 4, LPG = 4, LEVELS = GALAXIES * LPG;
 var COMPLICATIONS = ["bot:hot", "bot:chill", "bot:low", "bot:high", "shapes:basic", "shapes:geometric", "shapes:royal", "shapes:sharp", "recipes", "picky", "moons"]; // exactly ONE per galaxy, drawn from what the company has unlocked
 var RECIPES_PER_DRAW = 2;
 var COMP_INFO = {
-  "bot:hot": ["HOTBOT ONLINE", "Heats the terrain in a well"], "bot:chill": ["CHILLBOT ONLINE", "Freezes the terrain in a well"],
-  "bot:low": ["LOWBOT ONLINE", "Sinks the terrain in a well"], "bot:high": ["HIGHBOT ONLINE", "Raises the terrain in a well"],
-  "shapes:basic": ["ODD-SHAPED PLANETS", "Squares, half-moons, rectangles, ovals, donuts and capsules join the circles"],
-  "shapes:geometric": ["GEOMETRIC PLANETS", "Triangles, teardrops, trapezoids and every kind of -gon"],
-  "shapes:royal": ["ROYAL PLANETS", "Hearts, clubs, spades and diamonds, plus crowns, clovers and chalices"],
-  "shapes:sharp": ["SHARP PLANETS", "Kites, crescents, crosses, stars and starbursts"],
-  "picky": ["PICKY CUSTOMERS", "Some customers won't let one terrain touch two others"],
-  "moons": ["MOONS", "Some planets come with a moon or two that need painting too"],
-  "recipes": ["NEW RECIPES", "Two new terrains you can mix in your well"],
-  "size": ["PLANETS COME IN SIZES", "Planets range from small to full size. Your brush stays the same, so small ones fill fast"]
+  "bot:hot": ["HOTBOT ONLINE", "HotBot heats up whatever terrain is in your well"], "bot:chill": ["CHILLBOT ONLINE", "ChillBot freezes whatever terrain is in your well"],
+  "bot:low": ["LOWBOT ONLINE", "LowBot sinks whatever terrain is in your well"], "bot:high": ["HIGHBOT ONLINE", "HighBot raises whatever terrain is in your well"],
+  "shapes:basic": ["ODD-SHAPED PLANETS", "Squares, half-moons, rectangles, ovals, donuts and capsules start turning up alongside the circles"],
+  "shapes:geometric": ["GEOMETRIC PLANETS", "Customers start asking for triangles, teardrops, trapezoids and every kind of -gon"],
+  "shapes:royal": ["ROYAL PLANETS", "Customers start asking for hearts, clubs, spades and diamonds, plus crowns, clovers and chalices"],
+  "shapes:sharp": ["SHARP PLANETS", "Customers start asking for kites, crescents, crosses, stars and starbursts"],
+  "picky": ["PICKY CUSTOMERS", "Some customers won't let one terrain touch two of the others"],
+  "moons": ["MOONS", "Some planets come with a moon or two that need painting as well"],
+  "recipes": ["NEW RECIPES", "You learn two new terrains you can mix in your well"],
+  "size": ["PLANETS COME IN SIZES", "Planets range from small to full size. Your brush stays the same, so the small ones fill up fast"]
 };
 var GALAXY_NAMES = {
   "bot:hot": ["The Scorch Nebula", "Cinder Reach", "The Kiln Cluster", "The Blistering Belt", "Furnace Drift", "The Sauna Sector", "Ember Spur", "The Toasty Expanse", "Simmer Quadrant"],
@@ -1024,25 +1030,25 @@ function storeItems(cfg, run) {
 }
 function storeItemsBase(cfg) {
   return [
-    { id: "brush", name: "BRUSH +15%", desc: "Bigger brush (stacks)", price: cfg.priceBrush },
-    { id: "time", name: "+" + cfg.timeStackSec + " SECONDS", desc: "Longer clock in every remaining solar system (stacks)", price: cfg.priceTime },
-    { id: "peek", name: "PEEK", desc: "Once per solar system: live % readout for a few seconds", price: cfg.pricePeek },
-    { id: "auto", name: "AUTO-FINISH", desc: "At " + cfg.autoFinishPct + "% the planet colours its last squares for the best possible score", price: cfg.priceAuto },
-    { id: "steady", name: "STEADY PAYOUT", desc: "+1 credit per planet graded B or better", price: cfg.priceSteady },
-    { id: "skips", name: "FREE SKIPS", desc: "Your first " + cfg.freeSkipCount + " skips each solar system give +" + cfg.freeSkipSec + " s", price: cfg.priceSkips },
-    { id: "boost", name: "MULTIPLIER BOOST", desc: "Tier-2 orders pay one step more (1 tier-2 pays x1.5)", price: cfg.priceBoost },
-    { id: "shield", name: "STAR SHIELD", desc: "Once per run: miss a star target by " + cfg.shieldMargin + "\u2605 or less and still pass", price: cfg.priceShield },
-    { id: "dialSize", name: "BRUSH SIZE DIAL", desc: "Up/down arrows by the planet: brush " + cfg.dialMinPct + "-" + cfg.dialMaxPct + "% in " + cfg.dialStepPct + "% steps", price: cfg.priceDialSize },
-    { id: "dialShape", name: "BRUSH SHAPE DIAL", desc: "Switch the brush between circle, square and triangle", price: cfg.priceDialShape },
-    { id: "undo", name: "UNDO", desc: "Take back your last stroke, " + cfg.undoCount + " times per solar system", price: cfg.priceUndo },
-    { id: "freeze", name: "TIME FREEZE", desc: "Once per solar system: stop the clock for " + cfg.freezeSec + " s", price: cfg.priceFreeze },
-    { id: "bucket", name: "FILL BUCKET", desc: "Once per planet: tap an area to flood it with your brush terrain", price: cfg.priceBucket },
-    { id: "cushion", name: "GRADE CUSHION", desc: "Your worst planet each solar system gets reviewed one grade higher", price: cfg.priceCushion },
-    { id: "loyalty", name: "LOYALTY CARD", desc: "Every " + cfg.loyaltyEvery + "th planet you ship in a solar system pays double credits", price: cfg.priceLoyalty },
-    { id: "intern", name: "INTERN", desc: "Every planet starts with about " + cfg.internPct + "% already painted with a terrain it needs", price: cfg.priceIntern },
-    { id: "sous", name: "SOUS-CHEF", desc: "Your well starts each solar system holding a tier-2 terrain you can make", price: cfg.priceSous },
-    { id: "tip", name: "SPEED TIP", desc: "+" + cfg.tipCredits + " credits for a planet shipped in under " + cfg.tipSec + " s graded B or better", price: cfg.priceTip },
-    { id: "rainbow", name: "RAINBOW PAINT", desc: "Use it once this run: for " + cfg.rainbowSec + " seconds your brush paints rainbow, which counts as whatever the order is shortest on", price: cfg.priceRainbow }
+    { id: "brush", name: "BRUSH +15%", desc: "Your brush gets 15% bigger. You can stack up to three of these.", price: cfg.priceBrush },
+    { id: "time", name: "+" + cfg.timeStackSec + " SECONDS", desc: "Every solar system left in this run gets a longer clock. You can stack up to three of these.", price: cfg.priceTime },
+    { id: "peek", name: "PEEK", desc: "Once per solar system, you can see your live percentages for a few seconds.", price: cfg.pricePeek },
+    { id: "auto", name: "AUTO-FINISH", desc: "Once a planet is " + cfg.autoFinishPct + "% painted, it fills in its last squares for the best score it can get.", price: cfg.priceAuto },
+    { id: "steady", name: "STEADY PAYOUT", desc: "You get an extra credit for every planet graded B or better.", price: cfg.priceSteady },
+    { id: "skips", name: "FREE SKIPS", desc: "The first " + cfg.freeSkipCount + " skips in each solar system give you " + cfg.freeSkipSec + " extra seconds instead of costing you anything.", price: cfg.priceSkips },
+    { id: "boost", name: "MULTIPLIER BOOST", desc: "Orders with tier-2 terrain pay one step more, so a single tier-2 terrain pays x1.5.", price: cfg.priceBoost },
+    { id: "shield", name: "STAR SHIELD", desc: "Once per run, you can miss a star target by " + cfg.shieldMargin + "\u2605 or less and still pass.", price: cfg.priceShield },
+    { id: "dialSize", name: "BRUSH SIZE DIAL", desc: "Arrows beside the planet let you size your brush anywhere from " + cfg.dialMinPct + " to " + cfg.dialMaxPct + "%, in " + cfg.dialStepPct + "% steps.", price: cfg.priceDialSize },
+    { id: "dialShape", name: "BRUSH SHAPE DIAL", desc: "Switch your brush between a circle, a square and a triangle whenever you like.", price: cfg.priceDialShape },
+    { id: "undo", name: "UNDO", desc: "Take back your last stroke, up to " + cfg.undoCount + " times in each solar system.", price: cfg.priceUndo },
+    { id: "freeze", name: "TIME FREEZE", desc: "Once per solar system, you can stop the clock for " + cfg.freezeSec + " seconds.", price: cfg.priceFreeze },
+    { id: "bucket", name: "FILL BUCKET", desc: "Once per planet, tap an area to flood it with whatever terrain your brush is holding.", price: cfg.priceBucket },
+    { id: "cushion", name: "GRADE CUSHION", desc: "Your worst planet in each solar system gets reviewed one grade higher than it deserves.", price: cfg.priceCushion },
+    { id: "loyalty", name: "LOYALTY CARD", desc: "Every " + cfg.loyaltyEvery + "th planet you ship in a solar system pays double.", price: cfg.priceLoyalty },
+    { id: "intern", name: "INTERN", desc: "Every planet arrives with about " + cfg.internPct + "% already painted in a terrain the customer wants.", price: cfg.priceIntern },
+    { id: "sous", name: "SOUS-CHEF", desc: "Your well starts every solar system already holding a tier-2 terrain you know how to make.", price: cfg.priceSous },
+    { id: "tip", name: "SPEED TIP", desc: "Customers tip " + cfg.tipCredits + " credits when you ship a planet in under " + cfg.tipSec + " seconds and it gets a B or better.", price: cfg.priceTip },
+    { id: "rainbow", name: "RAINBOW PAINT", desc: "You can use it once this run. For " + cfg.rainbowSec + " seconds your brush paints rainbow, which counts as whichever terrain the order is shortest on.", price: cfg.priceRainbow }
   ];
 }
 function itemEligible(run, id, cfg, meta) {
@@ -1093,11 +1099,11 @@ function buyItem(run, id, cfg, meta) {
 /* ----- HQ (Stock, permanent). kind "rd" changes how you play; kind "gift" is looks only. Each one adds something to the station. ----- */
 function hqItems(cfg) {
   return [
-    { id: "slots4", kind: "rd", name: "4 STORE SLOTS", desc: "Zorgle puts out four items instead of three.", price: cfg.hqSlots, bld: "MARKET STALL" },
+    { id: "slots4", kind: "rd", name: "4 STORE SLOTS", desc: "Beezo puts out four items instead of three.", price: cfg.hqSlots, bld: "MARKET STALL" },
     { id: "reroll", kind: "rd", name: "FREE STORE REROLL", desc: "Your first reroll at every Bazaar visit is on the house.", price: cfg.hqReroll, bld: "BIG DICE" },
     { id: "headStart", kind: "rd", name: "HEAD START", desc: "You get 10 extra seconds in every solar system.", price: cfg.hqHeadStart, bld: "CLOCK TOWER" },
     { id: "bigBrush", kind: "rd", name: "BIGGER STARTING BRUSH", desc: "Your brush starts 15% bigger.", price: cfg.hqBigBrush, bld: "BRUSH STATUE" },
-    { id: "slots5", kind: "rd", name: "5 STORE SLOTS", desc: "Zorgle puts out five items. You need the 4-slot upgrade first.", price: cfg.hqSlots5, req: "slots4", bld: "SECOND STALL" },
+    { id: "slots5", kind: "rd", name: "5 STORE SLOTS", desc: "Beezo puts out five items. You need the 4-slot upgrade first.", price: cfg.hqSlots5, req: "slots4", bld: "SECOND STALL" },
     { id: "signing", kind: "rd", name: "SIGNING BONUS", desc: "Every run starts with " + cfg.signingMC + " MC already in your wallet.", price: cfg.hqSigning, bld: "THE VAULT" },
     { id: "cshield", kind: "rd", name: "COMPANY SHIELD", desc: "You get a free Star Shield at the start of every run.", price: cfg.hqCShield, bld: "SHIELD DOME" },
     { id: "bulk", kind: "rd", name: "BULK REROLLS", desc: "Paid rerolls at the Bazaar cost " + cfg.bulkRerollOff + " MC less.", price: cfg.hqBulk, bld: "LITTLE DICE" },
@@ -1106,13 +1112,13 @@ function hqItems(cfg) {
     { id: "plat", kind: "gift", name: "PLATFORM PAINT JOB", desc: "Pick a new colour for the station's deck.", price: cfg.hqPlat, swatch: "plat" },
     { id: "metal", kind: "gift", name: "METAL PAINT JOB", desc: "Paint every building something other than grey.", price: cfg.hqMetal, swatch: "metal" },
     { id: "outline", kind: "gift", name: "PLANET OUTLINES", desc: "Change the edge of your planets - cream, gold, dotted or inked.", price: cfg.hqOutline, swatch: "outline" },
-    { id: "backdrop", kind: "gift", name: "SPACE BACKDROPS", desc: "Four new shades of deep space to paint in front of.", price: cfg.hqBackdrop, swatch: "backdrop" },
-    { id: "wardrobe", kind: "gift", name: "ZORGLE'S WARDROBE", desc: "Four new outfits for the guy behind the counter.", price: cfg.hqWardrobe, swatch: "wardrobe" },
-    { id: "suns", kind: "gift", name: "SUN STYLES", desc: "Rings, spots and pulsing suns on your review screen.", price: cfg.hqSuns },
-    { id: "hats", kind: "gift", name: "ALIEN HATS", desc: "Your customers turn up in hats.", price: cfg.hqHats },
-    { id: "eotm", kind: "gift", name: "EMPLOYEE OF THE MONTH", desc: "A billboard dock bolted to the side of the station.", price: cfg.hqEotm, bld: "EMPLOYEE OF THE MONTH" },
-    { id: "parking", kind: "gift", name: "SAUCER PARKING", desc: "A parking dock for visiting saucers.", price: cfg.hqParking, bld: "SAUCER PARKING" },
-    { id: "bigSign", kind: "gift", name: "BIGGER LOGO SIGN", desc: "A bigger sign. Still a bit wonky.", price: cfg.hqBigSign, bld: "BIG SIGN" }
+    { id: "backdrop", kind: "gift", name: "SPACE BACKDROPS", desc: "You get four new shades of deep space to paint in front of.", price: cfg.hqBackdrop, swatch: "backdrop" },
+    { id: "wardrobe", kind: "gift", name: "BEEZO'S WARDROBE", desc: "Four new outfits for the guy behind the counter.", price: cfg.hqWardrobe, swatch: "wardrobe" },
+    { id: "suns", kind: "gift", name: "SUN STYLES", desc: "Your review screen gets suns with rings, spots and a pulse.", price: cfg.hqSuns },
+    { id: "hats", kind: "gift", name: "ALIEN HATS", desc: "Your customers start turning up in hats.", price: cfg.hqHats },
+    { id: "eotm", kind: "gift", name: "EMPLOYEE OF THE MONTH", desc: "A billboard dock gets bolted to the side of the station.", price: cfg.hqEotm, bld: "EMPLOYEE OF THE MONTH" },
+    { id: "parking", kind: "gift", name: "SAUCER PARKING", desc: "Visiting saucers finally get somewhere to park.", price: cfg.hqParking, bld: "SAUCER PARKING" },
+    { id: "bigSign", kind: "gift", name: "BIGGER LOGO SIGN", desc: "You get a bigger sign. It's still a bit wonky.", price: cfg.hqBigSign, bld: "BIG SIGN" }
   ];
 }
 function buyHQ(meta, id, cfg) {

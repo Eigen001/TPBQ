@@ -154,23 +154,24 @@ var Station = (function () {
   }
 
   /* ----- what is on the station, where it goes, and what it's called when you tap it ----- */
-  var INFO = {
-    "silo:forest": ["FOREST SILO", "Forest is on the menu"], "silo:desert": ["DESERT SILO", "Desert is on the menu"], "silo:sea": ["SEA SILO", "Sea is on the menu"],
-    "silo:hills": ["HILLS SILO", "Hills are on the menu"], "silo:lake": ["LAKE SILO", "Lake is on the menu"], "silo:plains": ["PLAINS SILO", "Plains are on the menu"],
-    igloo: ["CHILLBOT FREEZER TOWER", "ChillBot - freezes whatever is in your well"], furnace: ["HOTBOT KILN", "HotBot - heats whatever is in your well"],
-    drill: ["LOWBOT DRILL SPIRE", "LowBot - sinks whatever is in your well"], crane: ["HIGHBOT SCISSOR LIFT BAY", "HighBot - raises whatever is in your well"],
-    "press:basic": ["BASIC SHAPE PRESS", "Squares, half-moons, rectangles, ovals, donuts and capsules"], "press:geometric": ["GEOMETRY PRESS", "Triangles, teardrops, trapezoids and every kind of -gon"],
-    "press:royal": ["ROYAL PRESS", "Hearts, clubs, spades, diamonds, crowns, clovers and chalices"],
-    "press:sharp": ["SHARP SHAPE PRESS", "Kites, crescents, crosses, stars and starbursts"], picky: ["COMPLAINTS DEPARTMENT", "Picky customers with no-touching rules"],
-    moonfac: ["MINI TERRAIN AND MOON FACTORY", "Planets can come with moons"], hq: ["HEAD OFFICE", "Where the paperwork happens"], sign: ["THE SIGN", "It's a bit wonky. Nobody has the ladder."],
-    laundry: ["SOMEONE'S LAUNDRY", "Head office says it's temporary"], office: ["OFFICE BLOCK", "More desks for more paperwork"],
-    "hq:slots4": ["MARKET STALL", "4 Store Slots - Zorgle puts out four items"], "hq:slots5": ["SECOND STALL", "5 Store Slots - Zorgle puts out five items"],
-    "hq:reroll": ["BIG DICE", "Free Store Reroll - the first reroll at every Bazaar visit is free"], "hq:bulk": ["LITTLE DICE", "Bulk Rerolls - paid rerolls cost less"],
-    "hq:headStart": ["CLOCK TOWER", "Head Start - 10 extra seconds in every solar system"], "hq:bigBrush": ["BRUSH STATUE", "Bigger Starting Brush - your brush starts 15% bigger"],
-    "hq:signing": ["THE VAULT", "Signing Bonus - every run starts with MC in your wallet"], "hq:cshield": ["SHIELD DOME", "Company Shield - a free Star Shield every run"],
-    "hq:bossBonus": ["TROPHY", "Boss Bonus - extra stars for every Anomalous Quadrant you clear"], "hq:staffIntern": ["INTERN DORM", "Staff Intern - the Intern joins every run"],
-    "hq:eotm": ["EMPLOYEE OF THE MONTH", "Just for looks. It's always the same guy."], "hq:parking": ["SAUCER PARKING", "Just for looks. Visitors park here."], "hq:bigSign": ["THE BIG SIGN", "Just for looks. Bigger, still wonky."]
+  var INFO = { // v2.2: every tooltip is a full, friendly sentence
+    "silo:forest": ["FOREST SILO", "This is where the forest is kept. It's on the menu."], "silo:desert": ["DESERT SILO", "This is where the desert is kept. It's on the menu."], "silo:sea": ["SEA SILO", "This is where the sea is kept. It's on the menu."],
+    "silo:hills": ["HILLS SILO", "This is where the hills are kept. They're on the menu."], "silo:lake": ["LAKE SILO", "This is where the lake is kept. Customers can order it now."], "silo:plains": ["PLAINS SILO", "This is where the plains are kept. Customers can order them now."],
+    igloo: ["CHILLBOT FREEZER TOWER", "ChillBot lives here. It freezes whatever is in your well."], furnace: ["HOTBOT KILN", "HotBot lives here. It heats up whatever is in your well."],
+    drill: ["LOWBOT DRILL SPIRE", "LowBot lives here. It sinks whatever is in your well."], crane: ["HIGHBOT SCISSOR LIFT BAY", "HighBot lives here. It raises whatever is in your well."],
+    "press:basic": ["BASIC SHAPE PRESS", "It stamps out squares, half-moons, rectangles, ovals, donuts and capsules."], "press:geometric": ["GEOMETRY PRESS", "It stamps out triangles, teardrops, trapezoids and every kind of -gon."],
+    "press:royal": ["ROYAL PRESS", "It stamps out hearts, clubs, spades, diamonds, crowns, clovers and chalices."],
+    "press:sharp": ["SHARP SHAPE PRESS", "It stamps out kites, crescents, crosses, stars and starbursts."], picky: ["COMPLAINTS DEPARTMENT", "Picky customers with no-touching rules get handled here."],
+    moonfac: ["MINI TERRAIN AND MOON FACTORY", "Thanks to this place, planets can come with moons."], hq: ["HEAD OFFICE", "This is where all the paperwork happens."], sign: ["THE SIGN", "It's a bit wonky. Nobody can find the ladder."],
+    laundry: ["SOMEONE'S LAUNDRY", "Head office says it's only temporary."], office: ["OFFICE BLOCK", "More desks, for more paperwork."],
+    "hq:slots4": ["MARKET STALL", "Beezo puts out four items at the Bazaar instead of three."], "hq:slots5": ["SECOND STALL", "Beezo puts out five items at the Bazaar."],
+    "hq:reroll": ["BIG DICE", "Your first reroll at every Bazaar visit is free."], "hq:bulk": ["LITTLE DICE", "Paid rerolls at the Bazaar cost less."],
+    "hq:headStart": ["CLOCK TOWER", "You get 10 extra seconds in every solar system."], "hq:bigBrush": ["BRUSH STATUE", "Your brush starts every run 15% bigger."],
+    "hq:signing": ["THE VAULT", "Every run starts with some MC already in your wallet."], "hq:cshield": ["SHIELD DOME", "You get a free Star Shield at the start of every run."],
+    "hq:bossBonus": ["TROPHY", "Every Anomalous Quadrant you clear pays extra stars."], "hq:staffIntern": ["INTERN DORM", "The Intern joins every run from the start."],
+    "hq:eotm": ["EMPLOYEE OF THE MONTH", "It's just for looks, and it's always the same guy."], "hq:parking": ["SAUCER PARKING", "It's just for looks. Visitors park here."], "hq:bigSign": ["THE BIG SIGN", "It's just for looks. It's bigger, and still wonky."]
   };
+
   var SILO_T1 = { forest: 205, desert: 220, sea: 235, hills: 250, lake: 265, plains: 280 }, SILO_T = { forest: 168, desert: 153, sea: 138, hills: 123, lake: 40, plains: 20 };
   var RD_SLOT = { slots4: [0, 90], slots5: [0, 78], reroll: [0, 64], bulk: [0, 54], headStart: [1, 52], bigBrush: [1, 97], signing: [1, 76], cshield: [2, 120], bossBonus: [2, 92], staffIntern: [2, 150] };
   var RD_DRAW = { slots4: "stall", slots5: "stall", reroll: "dice", bulk: "dice2", headStart: "clock", bigBrush: "brush", signing: "vault", cshield: "shield", bossBonus: "trophy", staffIntern: "dorm" };

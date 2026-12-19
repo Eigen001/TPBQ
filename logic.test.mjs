@@ -750,5 +750,11 @@ const baseSpec = { n: 3, shapes: ["circle"], sizeMin: 100, sizeMax: 100, tier2: 
   const hp = ctx.hintState(rp, c);
   ok("28j fully painted but a picky border is broken: the hint points at the seams", hp && hp.picky && hp.spots.length === 0 && hp.pct === 100);
 }
+{ // ---------- v2.2: Beezo, full-sentence descriptions ----------
+  const c = JSON.parse(JSON.stringify(ctx.CONFIG_DEFAULTS)), all = ctx.storeItems(c).concat(ctx.hqItems(c));
+  ok("29a Zorgle is now Beezo: no store or HQ text mentions Zorgle, and no customer is named after him", all.every((it) => !/zorgle/i.test(it.name + it.desc)) && ctx.hqItems(c).some((it) => it.name === "BEEZO'S WARDROBE") && !ctx.ALIEN_NAMES.includes("Zorgle") && ctx.ALIEN_NAMES.length >= 84);
+  ok("29b every store, HQ and boss description is a full sentence", all.concat(Object.values(ctx.MOD_INFO).map((m) => ({ desc: m[1] }))).every((it) => /[.!?]$/.test(it.desc.trim())), all.filter((it) => !/[.!?]$/.test(it.desc.trim())).map((it) => it.id));
+  ok("29c version 2.2", /^v2\.2 /.test(ctx.VERSION));
+}
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

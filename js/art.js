@@ -91,7 +91,7 @@ function tname(id) { return id === ANY ? "ANY" : TERRAINS[id].name; }
 
 /* ----- v1.9.2 pixel aliens from the terrain cast (js/sprites.js): head = a character of the order's biggest terrain, body = 2nd, legs = 3rd.
    The pick is seeded by the customer's name, so the next alien in line hints at what they will order. ----- */
-var OUTFITS = [null, // v2.0 Zorgle's wardrobe: his green striped apron, recoloured. 0 = the apron he came with
+var OUTFITS = [null, // v2.0 the shopkeeper's wardrobe (v2.2: Zorgle is now Beezo): his green striped apron, recoloured. 0 = the apron he came with
   { name: "TUXEDO", map: [[46, 89, 71], [30, 30, 40]], dark: [30, 30, 40], mid: [52, 52, 66], light: [240, 235, 220] },
   { name: "HAWAIIAN SHIRT", dark: [180, 60, 30], mid: [226, 98, 43], light: [70, 190, 186] },
   { name: "SPACESUIT", dark: [120, 126, 140], mid: [200, 204, 214], light: [244, 230, 200] },
@@ -112,7 +112,7 @@ function zorgleSrc() {
   }
   x.putImageData(d, 0, 0); outfitURL[i] = c.toDataURL(); return outfitURL[i];
 }
-function zorgleSVG() { return '<div class="pxal"><img src="' + zorgleSrc() + '" alt="Zorgle"></div>'; } // the store keeper is his own sprite
+function zorgleSVG() { return '<div class="pxal"><img src="' + zorgleSrc() + '" alt="Beezo"></div>'; } // the store keeper, Beezo, is his own sprite (still stored as SPRITES.zorgle)
 function alienSVG(o) {
   var s = (o.slots || []).slice().sort(function (a, b) { return b.pct - a.pct; }).map(function (q) { return q.terrain; }), salt = o.name || "TPBQ";
   if (!s.length) s = [o.tint || 2];

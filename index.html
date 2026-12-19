@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="TPBQ">
-<meta name="tpbq-build" content="2.1">
+<meta name="tpbq-build" content="2.2">
 <meta http-equiv="Cache-Control" content="no-cache">
 <title>TPBQ - Tiny Planets Built Quick</title>
 <style>
@@ -397,7 +397,7 @@ body.poster #totals .big .reel.sreel{display:inline-block;min-width:1.2em;text-a
 body.poster #totals .big .reel.sreel.spinning{filter:blur(.5px)}
 .tpay{display:inline-block;background:#f2b33d;color:#17383f;border-radius:10px;padding:0 8px;font-size:15px;margin-bottom:3px}
 
-/* v1.9.3: run stars, Zorgle's receipt inventory */
+/* v1.9.3: run stars, Beezo's receipt inventory */
 .star{color:#f2b33d;margin-left:1px}.node.cur .star{color:#17383f}
 .receipt{margin:16px auto 6px;width:88%;max-width:340px;background:#fbf6ea;color:#17383f;font:700 11px ui-monospace,Menlo,monospace;padding:12px 14px 20px;transform:rotate(-1.2deg);filter:drop-shadow(4px 4px 0 #071a1f);
  -webkit-mask:linear-gradient(#000 0 0) top/100% calc(100% - 8px) no-repeat,conic-gradient(from -45deg at bottom,#0000,#000 1deg 89deg,#0000 90deg) bottom/12px 8px repeat-x;mask:linear-gradient(#000 0 0) top/100% calc(100% - 8px) no-repeat,conic-gradient(from -45deg at bottom,#0000,#000 1deg 89deg,#0000 90deg) bottom/12px 8px repeat-x}
@@ -487,6 +487,28 @@ body.poster #totals .big .reel.sreel.spinning{filter:blur(.5px)}
 #hintBan.top{bottom:auto;top:50px}
 #hintBan b{display:block;font-size:14px;letter-spacing:1px}#hintBan small{display:block;font:700 11px ui-monospace,Menlo,monospace;line-height:1.4}
 
+/* v2.2: Rate-My-Planet review cards, roomier How to Play text, union icons on the receipt */
+.rvlegend{font:700 11px ui-monospace,Menlo,monospace;color:#f4e6c8;opacity:.85;text-align:center;margin:2px 0 12px}
+.pcard.rv{display:block;padding:12px}
+.rvtop{display:flex;gap:10px;align-items:center}
+.rvname{flex:1;min-width:0}.rvname b{display:block;font-size:17px;line-height:1.1}.rvname small{display:block;font:700 11px ui-monospace,Menlo,monospace;margin-top:2px}
+.rvstars{color:#f2b33d;font-size:15px;letter-spacing:1px;-webkit-text-stroke:.6px #17383f;line-height:1.3;word-break:break-all}
+.rvgrade{flex:none;width:54px;height:54px;border-radius:50%;background:#d9471f;color:#f4e6c8;display:flex;align-items:center;justify-content:center;font-size:30px;box-shadow:3px 3px 0 #17383f}
+.rvgrade.gS{background:#f2b33d;color:#17383f}.rvgrade.gD,.rvgrade.gF{background:#5b6870}
+.rvbars{margin-top:10px;font:700 11px ui-monospace,Menlo,monospace}
+.rvrow{display:flex;align-items:center;gap:7px;margin:7px 0}
+.rvt{width:80px;flex:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.rvt .chip{width:11px;height:11px;border:0;display:inline-block;vertical-align:-1px;margin-right:4px}
+.rvb{position:relative;flex:1;height:12px;background:#e3d3b0;border-radius:6px}
+.rvb i{position:absolute;left:0;top:0;bottom:0;border-radius:6px}.rvb u{position:absolute;top:-3px;bottom:-3px;width:3px;margin-left:-1.5px;background:#17383f;border-radius:2px}
+.rvn{flex:none;width:44px;text-align:right}.rvd{flex:none;min-width:32px;text-align:center;background:#17383f;color:#f2b33d;border-radius:8px;padding:1px 5px}
+.rvnote{font:700 11px/1.5 ui-monospace,Menlo,monospace;margin-top:8px}
+.pcard.rv .msub{margin-top:8px}
+.slcard .stext p{margin:0 0 12px;line-height:1.65}.slcard .stext p:last-child{margin-bottom:0}
+.slcard .stext ul li{line-height:1.5;margin-bottom:9px}
+.receipt .ri{display:inline-block;flex:none;width:18px;height:18px;position:relative}
+.receipt .ri .uicon svg{background:none;padding:0;border-radius:0;width:92%;height:92%}
+.receipt .ri .uchip{border-width:1px}
+
 /* v2.1 desktop: on a wide window the game sits in a phone-width column in the middle. The space backdrop (#bg) still fills the window */
 @media (min-width:600px){
   body{left:50%;right:auto;width:480px;margin-left:-240px;box-shadow:0 0 0 2px rgba(244,230,200,.18),0 0 60px rgba(0,0,0,.55)}
@@ -508,7 +530,7 @@ body.poster #totals .big .reel.sreel.spinning{filter:blur(.5px)}
 <div id="start" class="screen on">
   <canvas id="hero"></canvas>
   <div id="logo"><i><b>T</b>iny</i><i><b>P</b>lanets</i><i><b>B</b>uilt</i><i><b>Q</b>uick</i></div>
-  <div id="tag">TPBQ CORP. // PLANETARY FABRICATION // "WORLDS WHILE YOU WAIT"</div>
+  <div id="tag">TPBQ INC. - PLANETARY FABRICATION - "WORLDS WHILE YOU WAIT"</div>
   <div id="stockLine"></div>
   <button id="storyBtn" class="pri">STORY</button>
   <div id="startRow0"><button id="arcadeBtn">ARCADE</button><button id="hqBtn">HQ</button></div>
@@ -584,13 +606,13 @@ body.poster #totals .big .reel.sreel.spinning{filter:blur(.5px)}
 
 <canvas id="ghost"></canvas>
 
-<script src="js/logic.js?v=2.1.3"></script>
+<script src="js/logic.js?v=2.2"></script>
 <script src="js/audio.js?v=2.1"></script>
 <script src="js/sprites.js?v=2.0"></script>
-<script src="js/art.js?v=2.1.2"></script>
-<script src="js/station.js?v=2.1"></script>
+<script src="js/art.js?v=2.2"></script>
+<script src="js/station.js?v=2.2"></script>
 <script src="js/shade.js?v=2.1.1"></script>
 <script src="js/bots.js?v=2.1"></script>
-<script src="js/ui.js?v=2.1.3"></script>
+<script src="js/ui.js?v=2.2"></script>
 </body>
 </html>
